@@ -6,11 +6,13 @@ import {
   Heart,
   LogOut,
   Moon,
+  RefreshCw,
   ShieldCheck,
   Sun,
   User,
 } from 'lucide-react';
 import type { AppMode, SessionRole, ThemeMode } from '../types';
+import { formatDateTime } from '../utils/helpers';
 import { McLMLogo } from './McLMLogo';
 
 interface NavbarProps {
@@ -19,6 +21,9 @@ interface NavbarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   role: SessionRole;
+  syncing: boolean;
+  lastSyncedAt: string | null;
+  onSync: () => void;
   onOpenBackup: () => void;
   onSignOut: () => void;
 }
@@ -29,6 +34,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   theme,
   onToggleTheme,
   role,
+  syncing,
+  lastSyncedAt,
+  onSync,
   onOpenBackup,
   onSignOut,
 }) => {
@@ -105,16 +113,34 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        {/* Actions: Backup + Sign Out + Theme */}
+        {/* Actions: Sync + Backup (square icon) + Sign Out + Theme */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={onSync}
+            title={
+              lastSyncedAt
+                ? `Sync with Supabase (Last synced: ${formatDateTime(lastSyncedAt)}${
+                    isAdmin ? ' · Auto-syncs hourly' : ''
+                  })`
+                : 'Sync with Supabase'
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-primary' : ''}`} />
+            <span>{syncing ? 'Syncing' : 'Sync'}</span>
+          </button>
+
           {isAdmin && (
             <button
               type="button"
               onClick={onOpenBackup}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary"
+              title="Backup (.json / .sqlite)"
+              aria-label="Backup"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-borderc bg-surface text-ink transition hover:border-primary hover:text-primary"
             >
               <Database className="h-3.5 w-3.5" />
-              <span>Backup</span>
             </button>
           )}
 

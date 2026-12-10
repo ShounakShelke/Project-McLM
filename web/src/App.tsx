@@ -54,6 +54,8 @@ export const App: React.FC = () => {
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
   const [legacyData, setLegacyData] = useState<WorkspaceData | null>(null);
   const [migratingLegacy, setMigratingLegacy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const [data, setData] = useState<WorkspaceData>({
     tracks: [],
@@ -64,18 +66,29 @@ export const App: React.FC = () => {
 
   const refreshWorkspace = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
+    setSyncing(true);
     setDbError(null);
     try {
       const workspace = await initAndLoadWorkspace();
       setData(workspace);
+      setLastSyncedAt(new Date().toISOString());
     } catch (err) {
       setDbError(
         err instanceof Error ? err.message : 'Failed to load workspace data from Supabase.'
       );
     } finally {
+      setSyncing(false);
       if (!silent) setLoading(false);
     }
   }, []);
+
+  const handleManualSync = useCallback(async () => {
+    if (!sessionRole) return;
+    if (sessionRole === 'shounak') {
+      await supabase.auth.getSession();
+    }
+    await refreshWorkspace(true);
+  }, [sessionRole, refreshWorkspace]);
 
   useEffect(() => {
     let active = true;
@@ -141,6 +154,15 @@ export const App: React.FC = () => {
       document.removeEventListener('visibilitychange', handleSync);
     };
   }, [sessionRole, refreshWorkspace]);
+
+  // Auto-sync every 1 hour while Admin working session is active
+  useEffect(() => {
+    if (sessionRole !== 'shounak') return;
+    const intervalId = window.setInterval(() => {
+      void handleManualSync();
+    }, 60 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [sessionRole, handleManualSync]);
 
   // Detect any leftover pre-Supabase IndexedDB data in this browser (Admin only)
   useEffect(() => {
@@ -376,6 +398,9 @@ export const App: React.FC = () => {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         role={sessionRole}
+        syncing={syncing}
+        lastSyncedAt={lastSyncedAt}
+        onSync={() => void handleManualSync()}
         onOpenBackup={() => {
           if (isAdmin) setBackupOpen(true);
         }}
