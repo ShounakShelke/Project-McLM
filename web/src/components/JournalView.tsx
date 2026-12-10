@@ -66,6 +66,7 @@ export const JournalView: React.FC<JournalViewProps> = ({
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recorderError, setRecorderError] = useState<string | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
@@ -256,6 +257,9 @@ export const JournalView: React.FC<JournalViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mediaBusy || saving) return;
+    setSaving(true);
+    setRecorderError(null);
     const isoTime = timestamp ? new Date(timestamp).toISOString() : new Date().toISOString();
     const next: JournalEntry = {
       id: editingEntry?.id || uid('journal'),
@@ -268,8 +272,14 @@ export const JournalView: React.FC<JournalViewProps> = ({
       links,
       updatedAt: new Date().toISOString(),
     };
-    await onSaveEntry(next);
-    closeComposer();
+    try {
+      await onSaveEntry(next);
+      closeComposer();
+    } catch (err) {
+      setRecorderError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const formatTimer = (sec: number) => {
@@ -776,9 +786,10 @@ export const JournalView: React.FC<JournalViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950"
+                disabled={mediaBusy || saving}
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950 disabled:opacity-50"
               >
-                Save Log Entry
+                {mediaBusy ? 'Uploading Media...' : saving ? 'Saving...' : 'Save Log Entry'}
               </button>
             </div>
           </form>

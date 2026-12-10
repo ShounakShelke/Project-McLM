@@ -295,8 +295,14 @@ export async function resetToStarterSeed(): Promise<WorkspaceData> {
 }
 
 export async function putTrack(track: Track): Promise<void> {
-  const { error } = await supabase.from('tracks').upsert(mapTrackToRow(track));
+  const { data, error } = await supabase
+    .from('tracks')
+    .upsert(mapTrackToRow(track), { onConflict: 'id' })
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Track was not saved. Ensure you are signed in as Admin.');
+  }
 }
 
 export async function removeTrack(id: string): Promise<void> {
@@ -305,8 +311,14 @@ export async function removeTrack(id: string): Promise<void> {
 }
 
 export async function putPaper(paper: Paper): Promise<void> {
-  const { error } = await supabase.from('papers').upsert(mapPaperToRow(paper));
+  const { data, error } = await supabase
+    .from('papers')
+    .upsert(mapPaperToRow(paper), { onConflict: 'id' })
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Paper was not saved. Ensure you are signed in as Admin.');
+  }
 }
 
 export async function removePaper(id: string): Promise<void> {
@@ -315,8 +327,14 @@ export async function removePaper(id: string): Promise<void> {
 }
 
 export async function putSurvey(survey: Survey): Promise<void> {
-  const { error } = await supabase.from('surveys').upsert(mapSurveyToRow(survey));
+  const { data, error } = await supabase
+    .from('surveys')
+    .upsert(mapSurveyToRow(survey), { onConflict: 'id' })
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Survey was not saved. Ensure you are signed in as Admin.');
+  }
 }
 
 export async function removeSurvey(id: string): Promise<void> {
@@ -325,13 +343,86 @@ export async function removeSurvey(id: string): Promise<void> {
 }
 
 export async function putJournalEntry(entry: JournalEntry): Promise<void> {
-  const { error } = await supabase.from('journal_entries').upsert(mapJournalToRow(entry));
+  const { data, error } = await supabase
+    .from('journal_entries')
+    .upsert(mapJournalToRow(entry), { onConflict: 'id' })
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Journal entry was not saved. Ensure you are signed in as Admin.');
+  }
 }
 
 export async function removeJournalEntry(id: string): Promise<void> {
   const { error } = await supabase.from('journal_entries').delete().eq('id', id);
   if (error) throw error;
+}
+
+export async function readLegacyIndexedDbWorkspace(): Promise<WorkspaceData | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    if (typeof indexedDB.databases === 'function') {
+      const dbs = await indexedDB.databases();
+      if (!dbs.some((d) => d.name === 'mclm_workspace_db')) return null;
+    }
+    return await new Promise<WorkspaceData | null>((resolve) => {
+      const req = indexedDB.open('mclm_workspace_db');
+      req.onerror = () => resolve(null);
+      req.onupgradeneeded = () => {
+        // Did not exist before
+        req.transaction?.abort();
+        resolve(null);
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const stores = ['tracks', 'papers', 'surveys', 'journal_entries'];
+        if (!stores.every((s) => db.objectStoreNames.contains(s))) {
+          db.close();
+          resolve(null);
+          return;
+        }
+        const tx = db.transaction(stores, 'readonly');
+        const out: WorkspaceData = { tracks: [], papers: [], surveys: [], journalEntries: [] };
+        tx.objectStore('tracks').getAll().onsuccess = (e) => {
+          out.tracks = ((e.target as IDBRequest).result as Track[]) || [];
+        };
+        tx.objectStore('papers').getAll().onsuccess = (e) => {
+          out.papers = ((e.target as IDBRequest).result as Paper[]) || [];
+        };
+        tx.objectStore('surveys').getAll().onsuccess = (e) => {
+          out.surveys = ((e.target as IDBRequest).result as Survey[]) || [];
+        };
+        tx.objectStore('journal_entries').getAll().onsuccess = (e) => {
+          out.journalEntries = ((e.target as IDBRequest).result as JournalEntry[]) || [];
+        };
+        tx.oncomplete = () => {
+          db.close();
+          const hasAny =
+            out.tracks.length > 0 ||
+            out.papers.length > 0 ||
+            out.surveys.length > 0 ||
+            out.journalEntries.length > 0;
+          resolve(hasAny ? out : null);
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve(null);
+        };
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearLegacyIndexedDbWorkspace(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  await new Promise<void>((resolve) => {
+    const req = indexedDB.deleteDatabase('mclm_workspace_db');
+    req.onsuccess = () => resolve();
+    req.onerror = () => resolve();
+    req.onblocked = () => resolve();
+  });
 }
 
 export function getPreference<T extends string>(key: string, fallback: T): T {

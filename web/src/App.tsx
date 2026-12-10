@@ -5,12 +5,14 @@ import { LoginPage } from './components/LoginPage';
 import { Navbar } from './components/Navbar';
 import { ResearchView } from './components/ResearchView';
 import {
+  clearLegacyIndexedDbWorkspace,
   getPreference,
   initAndLoadWorkspace,
   putJournalEntry,
   putPaper,
   putSurvey,
   putTrack,
+  readLegacyIndexedDbWorkspace,
   removeJournalEntry,
   removePaper,
   removeSurvey,
@@ -50,6 +52,8 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<ThemeMode>(() => getPreference<ThemeMode>('theme', 'light'));
   const [backupOpen, setBackupOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
+  const [legacyData, setLegacyData] = useState<WorkspaceData | null>(null);
+  const [migratingLegacy, setMigratingLegacy] = useState(false);
 
   const [data, setData] = useState<WorkspaceData>({
     tracks: [],
@@ -58,8 +62,8 @@ export const App: React.FC = () => {
     journalEntries: [],
   });
 
-  const refreshWorkspace = useCallback(async () => {
-    setLoading(true);
+  const refreshWorkspace = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setDbError(null);
     try {
       const workspace = await initAndLoadWorkspace();
@@ -69,7 +73,7 @@ export const App: React.FC = () => {
         err instanceof Error ? err.message : 'Failed to load workspace data from Supabase.'
       );
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -97,7 +101,7 @@ export const App: React.FC = () => {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user?.app_metadata?.role === 'admin') {
         try {
           window.sessionStorage.removeItem(GUEST_SESSION_KEY);
@@ -105,6 +109,8 @@ export const App: React.FC = () => {
           // Ignore
         }
         setSessionRole('shounak');
+      } else if (event === 'SIGNED_OUT' && !readGuestFlag()) {
+        setSessionRole(null);
       }
     });
 
@@ -116,9 +122,40 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (sessionRole) {
-      void refreshWorkspace();
+      void refreshWorkspace(false);
     }
   }, [sessionRole, refreshWorkspace]);
+
+  // Keep Guest & other browsers in sync when tab regains focus or visibility
+  useEffect(() => {
+    if (!sessionRole) return;
+    const handleSync = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshWorkspace(true);
+      }
+    };
+    window.addEventListener('focus', handleSync);
+    document.addEventListener('visibilitychange', handleSync);
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      document.removeEventListener('visibilitychange', handleSync);
+    };
+  }, [sessionRole, refreshWorkspace]);
+
+  // Detect any leftover pre-Supabase IndexedDB data in this browser (Admin only)
+  useEffect(() => {
+    if (sessionRole !== 'shounak') {
+      setLegacyData(null);
+      return;
+    }
+    let active = true;
+    void readLegacyIndexedDbWorkspace().then((found) => {
+      if (active && found) setLegacyData(found);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sessionRole]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -173,6 +210,21 @@ export const App: React.FC = () => {
       const msg = err instanceof Error ? err.message : String(err);
       setDbError(msg);
       throw err;
+    }
+  };
+
+  const handleMigrateLegacyData = async () => {
+    if (!isAdmin || !legacyData) return;
+    setMigratingLegacy(true);
+    try {
+      await runMutation(async () => {
+        await replaceWorkspaceData(legacyData);
+        await clearLegacyIndexedDbWorkspace();
+        setLegacyData(null);
+        await refreshWorkspace(false);
+      });
+    } finally {
+      setMigratingLegacy(false);
     }
   };
 
@@ -282,7 +334,7 @@ export const App: React.FC = () => {
     if (!isAdmin) return;
     await runMutation(async () => {
       await replaceWorkspaceData(next);
-      await refreshWorkspace();
+      await refreshWorkspace(false);
       setSelectedPaperId(null);
     });
   };
@@ -331,12 +383,42 @@ export const App: React.FC = () => {
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 space-y-4">
+        {isAdmin && legacyData && (
+          <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Found unsynced local data from your earlier browser session ({legacyData.papers.length}{' '}
+              papers, {legacyData.journalEntries.length} journal logs). Push it to Supabase so it
+              persists across all browsers and Guest view?
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={migratingLegacy}
+                onClick={() => void handleMigrateLegacyData()}
+                className="rounded-md bg-primary px-3 py-1.5 font-semibold text-white dark:text-slate-950 disabled:opacity-50"
+              >
+                {migratingLegacy ? 'Syncing...' : 'Sync to Supabase Now'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearLegacyIndexedDbWorkspace();
+                  setLegacyData(null);
+                }}
+                className="rounded-md border border-borderc bg-surface px-2.5 py-1.5 text-muted hover:text-ink"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {dbError && (
           <div className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-3 text-xs text-ink flex items-center justify-between gap-3">
             <span>Supabase Error: {dbError}</span>
             <button
               type="button"
-              onClick={() => void refreshWorkspace()}
+              onClick={() => void refreshWorkspace(false)}
               className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
             >
               Retry

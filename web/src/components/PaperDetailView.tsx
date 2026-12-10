@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -8,6 +8,7 @@ import {
   FolderGit2,
   HardDrive,
   Link2,
+  Loader2,
   Plus,
   Save,
   Sparkles,
@@ -53,35 +54,105 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
   onDeletePaper,
 }) => {
   const [draft, setDraft] = useState<Paper>(paper);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [editingRedirectUrls, setEditingRedirectUrls] = useState(false);
   const [notesMode, setNotesMode] = useState<'preview' | 'edit'>('preview');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const dirtyRef = useRef(false);
+  const latestDraftRef = useRef<Paper>(paper);
+  const timerRef = useRef<number | null>(null);
+  const onSaveRef = useRef(onSavePaper);
+  onSaveRef.current = onSavePaper;
+
   useEffect(() => {
+    dirtyRef.current = false;
+    latestDraftRef.current = paper;
     setDraft(paper);
     setConfirmDelete(false);
+    setSaveState('idle');
+    setSaveError(null);
+  }, [paper.id]);
+
+  // Sync external updates (e.g. window refocus) when not actively editing
+  useEffect(() => {
+    if (!dirtyRef.current) {
+      latestDraftRef.current = paper;
+      setDraft(paper);
+    }
   }, [paper]);
 
-  const persistDraft = async (nextDraft: Paper = draft) => {
+  const flushSave = useCallback(async (overrideDraft?: Paper) => {
+    if (readOnly) return;
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const target = overrideDraft || latestDraftRef.current;
     const updated: Paper = {
-      ...nextDraft,
+      ...target,
       updatedAt: new Date().toISOString(),
     };
+    dirtyRef.current = false;
+    latestDraftRef.current = updated;
     setDraft(updated);
-    await onSavePaper(updated);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 1800);
+    setSaveState('saving');
+    setSaveError(null);
+    try {
+      await onSaveRef.current(updated);
+      setSaveState('saved');
+    } catch (err) {
+      dirtyRef.current = true;
+      setSaveState('error');
+      setSaveError(err instanceof Error ? err.message : String(err));
+    }
+  }, [readOnly]);
+
+  // Flush pending edits on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (dirtyRef.current && !readOnly) {
+        const updated: Paper = {
+          ...latestDraftRef.current,
+          updatedAt: new Date().toISOString(),
+        };
+        void onSaveRef.current(updated);
+      }
+    };
+  }, [readOnly]);
+
+  const updateDraft = (next: Paper) => {
+    if (readOnly) return;
+    dirtyRef.current = true;
+    latestDraftRef.current = next;
+    setDraft(next);
+    setSaveState('saving');
+    setSaveError(null);
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      void flushSave(latestDraftRef.current);
+    }, 600);
   };
 
   const handleBenchmarkUpdate = async (nextBenchmark: BenchmarkSuite) => {
     const updated: Paper = {
-      ...draft,
+      ...latestDraftRef.current,
       benchmark: nextBenchmark,
       updatedAt: new Date().toISOString(),
     };
-    setDraft(updated);
-    await onSavePaper(updated);
+    await flushSave(updated);
+  };
+
+  const handleBackClick = async () => {
+    if (dirtyRef.current && !readOnly) {
+      await flushSave();
+    }
+    onBack();
   };
 
   const addCustomLink = () => {
@@ -89,18 +160,18 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       ...(draft.links || []),
       { id: uid('link'), label: '', url: '' },
     ];
-    setDraft({ ...draft, links: nextLinks });
+    updateDraft({ ...draft, links: nextLinks });
   };
 
   const updateCustomLink = (id: string, field: 'label' | 'url', value: string) => {
-    setDraft({
+    updateDraft({
       ...draft,
       links: (draft.links || []).map((l) => (l.id === id ? { ...l, [field]: value } : l)),
     });
   };
 
   const removeCustomLink = (id: string) => {
-    setDraft({
+    updateDraft({
       ...draft,
       links: (draft.links || []).filter((l) => l.id !== id),
     });
@@ -144,7 +215,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => void handleBackClick()}
           className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -159,11 +230,21 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => persistDraft()}
+                onClick={() => void flushSave()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
               >
-                {savedNotice ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-                {savedNotice ? 'Saved' : 'Save Changes'}
+                {saveState === 'saving' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : saveState === 'saved' ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                {saveState === 'saving'
+                  ? 'Saving to Supabase...'
+                  : saveState === 'saved'
+                    ? 'Synced to Supabase'
+                    : 'Save Changes'}
               </button>
               {!confirmDelete ? (
                 <button
@@ -178,7 +259,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onDeletePaper(paper.id)}
+                    onClick={() => void onDeletePaper(paper.id)}
                     className="rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-white"
                   >
                     Confirm Delete
@@ -197,6 +278,19 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
         </div>
       </div>
 
+      {saveError && (
+        <div className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-2.5 text-xs text-ink flex items-center justify-between gap-3">
+          <span>Failed to sync paper to Supabase: {saveError}</span>
+          <button
+            type="button"
+            onClick={() => void flushSave()}
+            className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold hover:border-primary"
+          >
+            Retry Save
+          </button>
+        </div>
+      )}
+
       {/* Metadata & External Redirects Card */}
       <section className="mclm-card p-5 space-y-5">
         <fieldset disabled={readOnly} className="grid grid-cols-1 gap-4 md:grid-cols-12">
@@ -205,7 +299,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <input
               type="text"
               value={draft.code}
-              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+              onChange={(e) => updateDraft({ ...draft, code: e.target.value })}
               placeholder="Paper-1"
               className="mclm-input w-full px-3 py-2 font-mono"
             />
@@ -216,7 +310,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <input
               type="text"
               value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              onChange={(e) => updateDraft({ ...draft, title: e.target.value })}
               placeholder="Untitled Paper"
               className="mclm-input w-full px-3 py-2 font-heading text-sm font-semibold"
             />
@@ -226,7 +320,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <span className="font-medium text-muted">Status</span>
             <select
               value={draft.status}
-              onChange={(e) => setDraft({ ...draft, status: e.target.value as PaperStatus })}
+              onChange={(e) => updateDraft({ ...draft, status: e.target.value as PaperStatus })}
               className="mclm-input w-full px-3 py-2"
             >
               {PAPER_STATUSES.map((s) => (
@@ -241,7 +335,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <span className="font-medium text-muted">Track</span>
             <select
               value={draft.trackId}
-              onChange={(e) => setDraft({ ...draft, trackId: e.target.value })}
+              onChange={(e) => updateDraft({ ...draft, trackId: e.target.value })}
               className="mclm-input w-full px-3 py-2"
             >
               <option value="">Unassigned Track</option>
@@ -258,7 +352,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <input
               type="text"
               value={draft.targetVenue}
-              onChange={(e) => setDraft({ ...draft, targetVenue: e.target.value })}
+              onChange={(e) => updateDraft({ ...draft, targetVenue: e.target.value })}
               placeholder="e.g. EMNLP / ACL / COLING"
               className="mclm-input w-full px-3 py-2"
             />
@@ -270,7 +364,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
               <input
                 type="url"
                 value={draft.paperUrl}
-                onChange={(e) => setDraft({ ...draft, paperUrl: e.target.value })}
+                onChange={(e) => updateDraft({ ...draft, paperUrl: e.target.value })}
                 placeholder="https://arxiv.org/abs/..."
                 className="mclm-input w-full px-3 py-2 font-mono text-xs"
               />
@@ -293,7 +387,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <input
               type="text"
               value={draft.benchmarkName}
-              onChange={(e) => setDraft({ ...draft, benchmarkName: e.target.value })}
+              onChange={(e) => updateDraft({ ...draft, benchmarkName: e.target.value })}
               placeholder="e.g. HalluLens"
               className="mclm-input w-full px-3 py-2"
             />
@@ -305,7 +399,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
               <input
                 type="url"
                 value={draft.benchmarkUrl}
-                onChange={(e) => setDraft({ ...draft, benchmarkUrl: e.target.value })}
+                onChange={(e) => updateDraft({ ...draft, benchmarkUrl: e.target.value })}
                 placeholder="https://aclanthology.org/..."
                 className="mclm-input w-full px-3 py-2 font-mono text-xs"
               />
@@ -387,7 +481,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
                   <input
                     type="url"
                     value={draft[btn.key] || ''}
-                    onChange={(e) => setDraft({ ...draft, [btn.key]: e.target.value })}
+                    onChange={(e) => updateDraft({ ...draft, [btn.key]: e.target.value })}
                     placeholder={btn.placeholder}
                     className="mclm-input w-full px-2.5 py-1.5 font-mono text-xs"
                   />
@@ -474,7 +568,10 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <div className="flex rounded-lg border border-borderc bg-surface-alt p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => setNotesMode('preview')}
+                onClick={async () => {
+                  if (dirtyRef.current) await flushSave();
+                  setNotesMode('preview');
+                }}
                 className={`rounded-md px-2.5 py-1 font-medium ${
                   notesMode === 'preview'
                     ? 'bg-primary text-white dark:text-slate-950'
@@ -505,7 +602,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
               <textarea
                 rows={6}
                 value={draft.datasetNotes}
-                onChange={(e) => setDraft({ ...draft, datasetNotes: e.target.value })}
+                onChange={(e) => updateDraft({ ...draft, datasetNotes: e.target.value })}
                 placeholder="Dataset slices, Drive paths, audit rules..."
                 className="mclm-input w-full p-3 font-mono text-xs"
               />
@@ -515,7 +612,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
               <textarea
                 rows={6}
                 value={draft.methodologyNotes}
-                onChange={(e) => setDraft({ ...draft, methodologyNotes: e.target.value })}
+                onChange={(e) => updateDraft({ ...draft, methodologyNotes: e.target.value })}
                 placeholder="Baseline resurrection steps, modifications, model configs..."
                 className="mclm-input w-full p-3 font-mono text-xs"
               />
