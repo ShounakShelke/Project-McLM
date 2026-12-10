@@ -11,8 +11,7 @@ Made with ♥ by **Shounak Shelke**
 3. [Repository Structure](#3-repository-structure)
 4. [Track 1 ML Pipeline Architecture (`track1-colab/`)](#4-track-1-ml-pipeline-architecture-track1-colab)
 5. [End-to-End Demo Walkthrough](#5-end-to-end-demo-walkthrough)
-6. [Deploying to GitHub Pages & Vercel](#6-deploying-to-github-pages--vercel)
-7. [Quick Command Reference (`run.sh`)](#7-quick-command-reference-runsh)
+6. [Quick Command Reference (`run.sh`)](#6-quick-command-reference-runsh)
 
 ---
 
@@ -114,11 +113,8 @@ CREATE TABLE journal_entries (
 
 ```text
 Project McLM/
-├── .github/workflows/
-│   └── deploy-pages.yml                 # Automated GitHub Pages CI/CD build & deploy
 ├── .gitignore
-├── README.md                            # Complete Idea, Architecture, Demo & Deploy Guide
-├── deploy.md                            # Detailed Vercel & GitHub Pages deployment steps
+├── README.md                            # Project Idea, Architecture & Demo Guide
 ├── demo.md                              # Focused local walkthrough checklist
 ├── run.sh                               # Unified CLI runner (web | build | dry-run | check)
 ├── web/                                 # Zero-Backend React + TS + Vite Portal
@@ -255,34 +251,7 @@ Now return to **Paper-1** in Project McLM:
 
 ---
 
-## 6. Deploying to GitHub Pages & Vercel
-
-### Option 1: GitHub Pages (Automated via `.github/workflows/deploy-pages.yml`)
-1. Initialize Git and push this folder to a new GitHub repository:
-   ```bash
-   git init -b main
-   git add .
-   git commit -m "Initial commit: Project McLM + Track 1 pipeline"
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
-   git push -u origin main
-   ```
-2. On GitHub, open your repository → **Settings → Pages**:
-   - Under **Build and deployment → Source**, select **GitHub Actions**.
-3. Wait ~1 minute for the **Deploy Project McLM to GitHub Pages** workflow to finish.
-   - The workflow automatically detects `<your-username>.github.io` (`VITE_BASE_PATH=/`) vs. project repo (`VITE_BASE_PATH=/<your-repo>/`), builds `web/dist`, copies `index.html` to `404.html`, and publishes your live URL (`https://<your-username>.github.io/<your-repo>/`).
-
-### Option 2: Vercel (Zero-Config Static Hosting)
-- **CLI**:
-  ```bash
-  cd web
-  npm run build
-  npx vercel --prod
-  ```
-- **Git Integration**: Import the repository on [vercel.com/new](https://vercel.com/new) and set **Root Directory** to `web`, **Framework Preset** to `Vite`, **Build Command** to `npm run build`, and **Output Directory** to `dist` (see [deploy.md](./deploy.md) for details).
-
----
-
-## 7. Quick Command Reference (`run.sh`)
+## 6. Quick Command Reference (`run.sh`)
 
 ```bash
 ./run.sh web       # Install web deps (if needed) and start Vite dev server
