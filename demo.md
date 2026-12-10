@@ -38,23 +38,11 @@ Open the local URL printed by Vite (typically `http://localhost:5173`).
 
 ---
 
-## 2. Run Track 1 `--dry_run` Locally (MacBook Air M5)
+## 2. Run Track 1 on Google Colab T4
 
-To validate the entire Track 1 pipeline in `<60s` without downloading multi-GB weights on your Mac:
-```bash
-./run.sh dry-run
-```
-This creates a tiny `.venv` (`requirements-dryrun.txt`: `numpy`, `scikit-learn`, `scipy`, `pandas` only) and runs:
-```bash
-python -m src.run_benchmark --dry_run --dataset halueval_qa
-```
-
-### Generated Artifacts (`track1-colab/outputs/track1/`)
-- `audited_eval.jsonl` — cleaned evaluation slice after Mod A (duplicate/malformed/noisy label removal)
-- `reports/audit_summary.json` — counts of removed items by category
-- `error_analysis_baseline.csv` — worst baseline errors for qualitative inspection
-- `checkpoints/raw_features_seed*.jsonl` — per-seed intermediate features
-- `benchmark_results.json` — multi-seed `[42, 101, 2026]` summary with AUROC, F1, Precision, Recall, Latency (ms), and 1,000-iteration paired bootstrap $p$-value
+1. Upload `track1-colab/track1_hallucination_resurrection.ipynb` to Google Colab (**Runtime → Change runtime type → T4 GPU**).
+2. Optionally upload `track1-colab/track1_dataset.jsonl` (with `DATASET_SOURCE = "uploaded"`) or leave `DATASET_SOURCE = "huggingface"` for the 500-sample `HaluEval` QA slice. Toggle `USE_GOOGLE_DRIVE = True` if you want to persist outputs to `/content/drive/MyDrive/McLM_Research/track1/`.
+3. Run all cells to generate `audited_eval.jsonl`, `error_analysis_baseline.csv`, and `benchmark_results.json`.
 
 ---
 
@@ -62,5 +50,5 @@ python -m src.run_benchmark --dry_run --dataset halueval_qa
 
 1. In Project McLM (`http://localhost:5173`), navigate to **Research Mode → Track 1 → Paper-1**.
 2. Scroll to **Comparison & Benchmark Dashboard** and click **Import `benchmark_results.json`**.
-3. Select `track1-colab/outputs/track1/benchmark_results.json` (or the Colab file downloaded from `/content/drive/MyDrive/McLM_Research/track1/benchmark_results.json`).
-4. Verify the Recharts grouped bar chart and Baseline vs. Modified metrics table populate automatically with Mean ± Std, deltas, and bootstrap $p$-value.
+3. Select your downloaded `benchmark_results.json` (or `track1-colab/benchmark_results.json` for an immediate preview).
+4. Verify the Recharts grouped bar chart, Colab run metadata (Dataset, Seeds, Model, Verifier, Hardware, Audit counts), and Baseline vs. Modified metrics table populate automatically.

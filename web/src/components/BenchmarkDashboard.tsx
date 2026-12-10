@@ -131,6 +131,15 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
         paper_id: parsed.paper_id || paperId,
         dataset: parsed.dataset || benchmark.dataset || '',
         seeds: Array.isArray(parsed.seeds) ? parsed.seeds : benchmark.seeds || [],
+        model: parsed.model || benchmark.model || '',
+        verifier: parsed.verifier || benchmark.verifier || '',
+        hardware: parsed.hardware || benchmark.hardware || '',
+        samples_raw: parsed.samples_raw ?? benchmark.samples_raw ?? null,
+        samples_audited: parsed.samples_audited ?? benchmark.samples_audited ?? null,
+        samples_removed: parsed.samples_removed ?? benchmark.samples_removed ?? null,
+        bootstrap_iterations: parsed.bootstrap_iterations ?? benchmark.bootstrap_iterations ?? null,
+        generated_at: parsed.generated_at || benchmark.generated_at || '',
+        notes: parsed.notes || benchmark.notes || '',
         importedAt: new Date().toISOString(),
         runs: importedRuns,
       };
@@ -319,6 +328,49 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
       {importError && (
         <div className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-ink">
           {importError}
+        </div>
+      )}
+
+      {(benchmark.model ||
+        benchmark.hardware ||
+        benchmark.verifier ||
+        benchmark.samples_raw !== undefined && benchmark.samples_raw !== null ||
+        benchmark.notes) && (
+        <div className="rounded-xl border border-borderc bg-surface-alt/50 p-3.5 space-y-2 text-xs">
+          <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+            {benchmark.model && (
+              <span className="rounded-md border border-borderc bg-surface px-2 py-1 text-ink">
+                Model: <strong className="text-primary">{benchmark.model}</strong>
+              </span>
+            )}
+            {benchmark.hardware && (
+              <span className="rounded-md border border-borderc bg-surface px-2 py-1 text-ink">
+                Hardware: <strong>{benchmark.hardware}</strong>
+              </span>
+            )}
+            {benchmark.samples_raw !== null && benchmark.samples_raw !== undefined && (
+              <span className="rounded-md border border-borderc bg-surface px-2 py-1 text-ink">
+                Audit: <strong>{benchmark.samples_audited ?? '—'}</strong>/{benchmark.samples_raw} kept
+                {benchmark.samples_removed !== null && benchmark.samples_removed !== undefined
+                  ? ` (-${benchmark.samples_removed})`
+                  : ''}
+              </span>
+            )}
+            {benchmark.bootstrap_iterations !== null &&
+              benchmark.bootstrap_iterations !== undefined && (
+                <span className="rounded-md border border-borderc bg-surface px-2 py-1 text-ink">
+                  Bootstrap: <strong>{benchmark.bootstrap_iterations} iters</strong>
+                </span>
+              )}
+          </div>
+          {benchmark.verifier && (
+            <div className="text-muted">
+              Verifier: <span className="font-mono text-ink">{benchmark.verifier}</span>
+            </div>
+          )}
+          {benchmark.notes && (
+            <div className="text-muted leading-relaxed">{benchmark.notes}</div>
+          )}
         </div>
       )}
 

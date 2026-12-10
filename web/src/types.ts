@@ -36,6 +36,15 @@ export interface BenchmarkSuite {
   paper_id?: string;
   dataset?: string;
   seeds?: number[];
+  model?: string;
+  verifier?: string;
+  hardware?: string;
+  samples_raw?: number | null;
+  samples_audited?: number | null;
+  samples_removed?: number | null;
+  bootstrap_iterations?: number | null;
+  generated_at?: string;
+  notes?: string;
   importedAt?: string;
   runs: BenchmarkRun[];
 }
@@ -113,6 +122,15 @@ export interface ImportedBenchmarkJson {
   paper_id?: string;
   dataset?: string;
   seeds?: number[];
+  model?: string;
+  verifier?: string;
+  hardware?: string;
+  samples_raw?: number;
+  samples_audited?: number;
+  samples_removed?: number;
+  bootstrap_iterations?: number;
+  generated_at?: string;
+  notes?: string;
   runs?: Array<{
     name?: string;
     auroc_mean?: number;

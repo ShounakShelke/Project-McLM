@@ -154,11 +154,11 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* IndexedDB Live Inventory */}
+          {/* Supabase Live Inventory */}
           <div className="rounded-xl border border-borderc bg-surface-alt p-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
               <HardDrive className="h-3.5 w-3.5 text-primary" />
-              <span>IndexedDB Local Snapshot</span>
+              <span>Supabase Cloud Snapshot</span>
             </div>
             <div className="grid grid-cols-3 gap-2 font-mono text-xs">
               <div className="rounded-lg border border-borderc bg-surface p-2">
@@ -305,7 +305,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
             ) : (
               <div className="space-y-2">
                 <p className="text-xs text-muted">
-                  This replaces all current IndexedDB records with the 4 starter tracks &amp; welcome log. Export a backup first if needed.
+                  This replaces all current Supabase records with the 4 starter tracks &amp; welcome log. Export a backup first if needed.
                 </p>
                 <div className="flex gap-2">
                   <button

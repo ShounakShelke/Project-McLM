@@ -21,29 +21,6 @@ ensure_web_deps() {
   fi
 }
 
-ensure_dryrun_venv() {
-  cd "$ROOT_DIR/track1-colab"
-  local needs_rebuild=0
-
-  if [ ! -x .venv/bin/python ] || [ ! -f .venv/bin/pip ]; then
-    needs_rebuild=1
-  elif ! .venv/bin/pip --version >/dev/null 2>&1; then
-    echo "[run.sh] Detected stale/relocated Python venv; rebuilding..."
-    needs_rebuild=1
-  elif ! .venv/bin/python -c "import numpy, sklearn, scipy, pandas" >/dev/null 2>&1; then
-    echo "[run.sh] Missing dry-run packages in .venv; reinstalling..."
-    needs_rebuild=1
-  fi
-
-  if [ "$needs_rebuild" -eq 1 ]; then
-    rm -rf .venv
-    echo "[run.sh] Creating lightweight dry-run Python venv (no multi-GB weights)..."
-    python3 -m venv .venv
-    .venv/bin/python -m pip install --upgrade pip
-    .venv/bin/python -m pip install -r requirements-dryrun.txt
-  fi
-}
-
 cmd="${1:-help}"
 
 case "$cmd" in
@@ -60,33 +37,16 @@ case "$cmd" in
     npm run build
     ;;
 
-  dry-run)
-    ensure_dryrun_venv
-    echo "[run.sh] Executing Track 1 --dry_run (32 samples)..."
-    "$ROOT_DIR/track1-colab/.venv/bin/python" -m src.run_benchmark --dry_run --dataset halueval_qa --offline
-    ;;
-
-  check)
-    ensure_web_deps
-    echo "[run.sh] Running TypeScript check and Vite production build..."
-    npm run typecheck
-    npm run build
-    ensure_dryrun_venv
-    echo "[run.sh] Executing Track 1 --dry_run (32 samples)..."
-    "$ROOT_DIR/track1-colab/.venv/bin/python" -m src.run_benchmark --dry_run --dataset halueval_qa --offline
-    echo "[run.sh] All checks passed."
-    ;;
-
   help|*)
     cat <<'EOF'
-Project McLM Monorepo Runner
+Project McLM Runner
 
 Usage:
-  ./run.sh web       Install deps (if needed) and launch Vite dev server for web/
-  ./run.sh build     Run tsc --noEmit and vite build for web/
-  ./run.sh dry-run   Create/verify lightweight track1-colab/.venv and run 32-sample --dry_run
-  ./run.sh check     Run both ./run.sh build and ./run.sh dry-run
-  ./run.sh help      Show this help message
+  ./run.sh web     Install web dependencies (if needed) and start Vite dev server
+  ./run.sh build   Run TypeScript check and Vite production build for web/
+  ./run.sh help    Show this help message
+
+Note: Track 1 GPU experiments run directly via track1-colab/track1_hallucination_resurrection.ipynb on Google Colab T4.
 EOF
     ;;
 esac

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BackupDrawer } from './components/BackupDrawer';
 import { JournalView } from './components/JournalView';
 import { LoginPage } from './components/LoginPage';
@@ -19,6 +19,7 @@ import {
   resetToStarterSeed,
   setPreference,
 } from './storage/db';
+import { supabase } from './storage/supabaseClient';
 import type {
   AppMode,
   JournalEntry,
@@ -30,23 +31,23 @@ import type {
   WorkspaceData,
 } from './types';
 
-const SESSION_KEY = 'mclm_session_role';
+const GUEST_SESSION_KEY = 'mclm_guest_session';
 
-function readSessionRole(): SessionRole | null {
+function readGuestFlag(): boolean {
   try {
-    const val = window.sessionStorage.getItem(SESSION_KEY);
-    if (val === 'shounak' || val === 'guest') return val;
+    return window.sessionStorage.getItem(GUEST_SESSION_KEY) === '1';
   } catch {
-    // Ignore storage access errors
+    return false;
   }
-  return null;
 }
 
 export const App: React.FC = () => {
+  const [authReady, setAuthReady] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [sessionRole, setSessionRole] = useState<SessionRole | null>(() => readSessionRole());
-  const [mode, setMode] = useState<AppMode>('research');
-  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [sessionRole, setSessionRole] = useState<SessionRole | null>(null);
+  const [mode, setMode] = useState<AppMode>(() => getPreference<AppMode>('activeMode', 'research'));
+  const [theme, setTheme] = useState<ThemeMode>(() => getPreference<ThemeMode>('theme', 'light'));
   const [backupOpen, setBackupOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
 
@@ -57,27 +58,67 @@ export const App: React.FC = () => {
     journalEntries: [],
   });
 
+  const refreshWorkspace = useCallback(async () => {
+    setLoading(true);
+    setDbError(null);
+    try {
+      const workspace = await initAndLoadWorkspace();
+      setData(workspace);
+    } catch (err) {
+      setDbError(
+        err instanceof Error ? err.message : 'Failed to load workspace data from Supabase.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
+
     (async () => {
       try {
-        const [workspace, savedTheme, savedMode] = await Promise.all([
-          initAndLoadWorkspace(),
-          getPreference<ThemeMode>('theme', 'light'),
-          getPreference<AppMode>('activeMode', 'research'),
-        ]);
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
         if (!active) return;
-        setData(workspace);
-        setTheme(savedTheme);
-        setMode(savedMode);
+
+        if (session?.user?.app_metadata?.role === 'admin') {
+          setSessionRole('shounak');
+        } else if (readGuestFlag()) {
+          setSessionRole('guest');
+        } else {
+          setSessionRole(null);
+        }
       } finally {
-        if (active) setLoading(false);
+        if (active) setAuthReady(true);
       }
     })();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user?.app_metadata?.role === 'admin') {
+        try {
+          window.sessionStorage.removeItem(GUEST_SESSION_KEY);
+        } catch {
+          // Ignore
+        }
+        setSessionRole('shounak');
+      }
+    });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (sessionRole) {
+      void refreshWorkspace();
+    }
+  }, [sessionRole, refreshWorkspace]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -89,7 +130,11 @@ export const App: React.FC = () => {
 
   const handleAuthenticate = (role: SessionRole) => {
     try {
-      window.sessionStorage.setItem(SESSION_KEY, role);
+      if (role === 'guest') {
+        window.sessionStorage.setItem(GUEST_SESSION_KEY, '1');
+      } else {
+        window.sessionStorage.removeItem(GUEST_SESSION_KEY);
+      }
     } catch {
       // Ignore storage access errors
     }
@@ -97,129 +142,169 @@ export const App: React.FC = () => {
     setBackupOpen(false);
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     try {
-      window.sessionStorage.removeItem(SESSION_KEY);
+      window.sessionStorage.removeItem(GUEST_SESSION_KEY);
     } catch {
       // Ignore storage access errors
     }
+    await supabase.auth.signOut();
     setBackupOpen(false);
     setSelectedPaperId(null);
     setSessionRole(null);
   };
 
-  const handleModeChange = async (next: AppMode) => {
+  const handleModeChange = (next: AppMode) => {
     setMode(next);
-    await setPreference('activeMode', next);
+    setPreference('activeMode', next);
   };
 
-  const handleToggleTheme = async () => {
+  const handleToggleTheme = () => {
     const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
-    await setPreference('theme', next);
+    setPreference('theme', next);
+  };
+
+  const runMutation = async (fn: () => Promise<void>) => {
+    setDbError(null);
+    try {
+      await fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setDbError(msg);
+      throw err;
+    }
   };
 
   const handleSaveTrack = async (track: Track) => {
     if (!isAdmin) return;
-    await putTrack(track);
-    setData((prev) => {
-      const exists = prev.tracks.some((t) => t.id === track.id);
-      const tracks = exists
-        ? prev.tracks.map((t) => (t.id === track.id ? track : t))
-        : [...prev.tracks, track];
-      tracks.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      return { ...prev, tracks };
+    await runMutation(async () => {
+      await putTrack(track);
+      setData((prev) => {
+        const exists = prev.tracks.some((t) => t.id === track.id);
+        const tracks = exists
+          ? prev.tracks.map((t) => (t.id === track.id ? track : t))
+          : [...prev.tracks, track];
+        tracks.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        return { ...prev, tracks };
+      });
     });
   };
 
   const handleDeleteTrack = async (id: string) => {
     if (!isAdmin) return;
-    await removeTrack(id);
-    setData((prev) => ({
-      ...prev,
-      tracks: prev.tracks.filter((t) => t.id !== id),
-    }));
+    await runMutation(async () => {
+      await removeTrack(id);
+      setData((prev) => ({
+        ...prev,
+        tracks: prev.tracks.filter((t) => t.id !== id),
+      }));
+    });
   };
 
   const handleSavePaper = async (paper: Paper) => {
     if (!isAdmin) return;
-    await putPaper(paper);
-    setData((prev) => {
-      const exists = prev.papers.some((p) => p.id === paper.id);
-      const papers = exists
-        ? prev.papers.map((p) => (p.id === paper.id ? paper : p))
-        : [...prev.papers, paper];
-      return { ...prev, papers };
+    await runMutation(async () => {
+      await putPaper(paper);
+      setData((prev) => {
+        const exists = prev.papers.some((p) => p.id === paper.id);
+        const papers = exists
+          ? prev.papers.map((p) => (p.id === paper.id ? paper : p))
+          : [...prev.papers, paper];
+        return { ...prev, papers };
+      });
     });
   };
 
   const handleDeletePaper = async (id: string) => {
     if (!isAdmin) return;
-    await removePaper(id);
-    setData((prev) => ({
-      ...prev,
-      papers: prev.papers.filter((p) => p.id !== id),
-    }));
+    await runMutation(async () => {
+      await removePaper(id);
+      setData((prev) => ({
+        ...prev,
+        papers: prev.papers.filter((p) => p.id !== id),
+      }));
+    });
   };
 
   const handleSaveSurvey = async (survey: Survey) => {
     if (!isAdmin) return;
-    await putSurvey(survey);
-    setData((prev) => {
-      const exists = prev.surveys.some((s) => s.id === survey.id);
-      const surveys = exists
-        ? prev.surveys.map((s) => (s.id === survey.id ? survey : s))
-        : [...prev.surveys, survey];
-      return { ...prev, surveys };
+    await runMutation(async () => {
+      await putSurvey(survey);
+      setData((prev) => {
+        const exists = prev.surveys.some((s) => s.id === survey.id);
+        const surveys = exists
+          ? prev.surveys.map((s) => (s.id === survey.id ? survey : s))
+          : [...prev.surveys, survey];
+        return { ...prev, surveys };
+      });
     });
   };
 
   const handleDeleteSurvey = async (id: string) => {
     if (!isAdmin) return;
-    await removeSurvey(id);
-    setData((prev) => ({
-      ...prev,
-      surveys: prev.surveys.filter((s) => s.id !== id),
-    }));
+    await runMutation(async () => {
+      await removeSurvey(id);
+      setData((prev) => ({
+        ...prev,
+        surveys: prev.surveys.filter((s) => s.id !== id),
+      }));
+    });
   };
 
   const handleSaveJournal = async (entry: JournalEntry) => {
     if (!isAdmin) return;
-    await putJournalEntry(entry);
-    setData((prev) => {
-      const exists = prev.journalEntries.some((j) => j.id === entry.id);
-      const journalEntries = exists
-        ? prev.journalEntries.map((j) => (j.id === entry.id ? entry : j))
-        : [entry, ...prev.journalEntries];
-      journalEntries.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-      return { ...prev, journalEntries };
+    await runMutation(async () => {
+      await putJournalEntry(entry);
+      setData((prev) => {
+        const exists = prev.journalEntries.some((j) => j.id === entry.id);
+        const journalEntries = exists
+          ? prev.journalEntries.map((j) => (j.id === entry.id ? entry : j))
+          : [entry, ...prev.journalEntries];
+        journalEntries.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+        return { ...prev, journalEntries };
+      });
     });
   };
 
   const handleDeleteJournal = async (id: string) => {
     if (!isAdmin) return;
-    await removeJournalEntry(id);
-    setData((prev) => ({
-      ...prev,
-      journalEntries: prev.journalEntries.filter((j) => j.id !== id),
-    }));
+    await runMutation(async () => {
+      await removeJournalEntry(id);
+      setData((prev) => ({
+        ...prev,
+        journalEntries: prev.journalEntries.filter((j) => j.id !== id),
+      }));
+    });
   };
 
   const handleRestoreData = async (next: WorkspaceData) => {
     if (!isAdmin) return;
-    await replaceWorkspaceData(next);
-    next.tracks.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-    next.journalEntries.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-    setData(next);
-    setSelectedPaperId(null);
+    await runMutation(async () => {
+      await replaceWorkspaceData(next);
+      await refreshWorkspace();
+      setSelectedPaperId(null);
+    });
   };
 
   const handleResetSeed = async () => {
     if (!isAdmin) return;
-    const starter = await resetToStarterSeed();
-    setData(starter);
-    setSelectedPaperId(null);
+    await runMutation(async () => {
+      const starter = await resetToStarterSeed();
+      setData(starter);
+      setSelectedPaperId(null);
+    });
   };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="mclm-card px-6 py-4 text-xs text-muted">
+          Checking session...
+        </div>
+      </div>
+    );
+  }
 
   if (!sessionRole) {
     return (
@@ -245,10 +330,23 @@ export const App: React.FC = () => {
         onSignOut={handleSignOut}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 space-y-4">
+        {dbError && (
+          <div className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-3 text-xs text-ink flex items-center justify-between gap-3">
+            <span>Supabase Error: {dbError}</span>
+            <button
+              type="button"
+              onClick={() => void refreshWorkspace()}
+              className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <div className="mclm-card p-10 text-center text-sm text-muted">
-            Loading Project McLM from IndexedDB...
+            Syncing Project McLM from Supabase...
           </div>
         ) : mode === 'research' ? (
           <ResearchView

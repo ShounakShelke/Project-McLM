@@ -10,6 +10,7 @@ import {
   Sun,
   User,
 } from 'lucide-react';
+import { supabase } from '../storage/supabaseClient';
 import type { SessionRole, ThemeMode } from '../types';
 import { McLMLogo } from './McLMLogo';
 
@@ -19,27 +20,61 @@ interface LoginPageProps {
   onAuthenticate: (role: SessionRole) => void;
 }
 
-const ADMIN_ID = 'shounak.s';
-const ADMIN_PASS = 'Shounak@3011';
-
 export const LoginPage: React.FC<LoginPageProps> = ({
   theme,
   onToggleTheme,
   onAuthenticate,
 }) => {
   const [selectedProfile, setSelectedProfile] = useState<'shounak' | 'guest'>('shounak');
-  const [loginId, setLoginId] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loginId.trim() === ADMIN_ID && password === ADMIN_PASS) {
-      setError(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError('Enter your Supabase Admin email and password.');
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const { data, error: authErr } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+      if (authErr) {
+        setError(authErr.message);
+        return;
+      }
+      const role = data.user?.app_metadata?.role;
+      if (role !== 'admin') {
+        await supabase.auth.signOut();
+        setError(
+          'Signed in, but this user does not have app_metadata.role = "admin". Grant admin role in Supabase first.'
+        );
+        return;
+      }
       onAuthenticate('shounak');
-    } else {
-      setError('Invalid Login ID or Password for Shounak Shelke profile.');
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGuestEnter = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await supabase.auth.signOut();
+      onAuthenticate('guest');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -79,7 +114,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               Project McLM
             </h1>
             <p className="text-xs sm:text-sm text-muted max-w-md">
-              Select a workspace profile for this session. Guest access is strictly read-only; full research &amp; journal controls require admin sign-in.
+              Select a workspace profile for this session. Guest access is strictly read-only; admin writes are enforced via Supabase Auth &amp; Postgres RLS.
             </p>
           </div>
 
@@ -110,7 +145,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Full read &amp; write access to Tracks, Papers, Benchmarks, Surveys, Journal &amp; Backups.
+                  Full read &amp; write access to Supabase Tracks, Papers, Benchmarks, Surveys, Journal &amp; Backups.
                 </p>
               </div>
             </button>
@@ -140,7 +175,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Browse research tracks, papers, benchmark charts, surveys, and journal logs in view-only mode.
+                  Browse live synced research tracks, papers, benchmark charts, surveys, and journal logs in view-only mode.
                 </p>
               </div>
             </button>
@@ -154,18 +189,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             >
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
                 <Lock className="h-3.5 w-3.5 text-primary" />
-                <span>Admin Sign-In — Shounak Shelke</span>
+                <span>Admin Sign-In — Shounak Shelke (Supabase Auth)</span>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs">
-                  <span className="font-medium text-muted">Login ID</span>
+                  <span className="font-medium text-muted">Admin Email</span>
                   <input
-                    type="text"
+                    type="email"
                     autoComplete="username"
-                    value={loginId}
-                    onChange={(e) => setLoginId(e.target.value)}
-                    placeholder="Enter login ID"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
                     className="mclm-input w-full px-3 py-2 font-mono text-xs"
                   />
                 </label>
@@ -178,7 +213,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter password"
+                      placeholder="Enter Supabase password"
                       className="mclm-input w-full py-2 pl-3 pr-9 font-mono text-xs"
                     />
                     <button
@@ -202,9 +237,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
+                  disabled={busy}
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90 disabled:opacity-50"
                 >
-                  <span>Sign In as Shounak Shelke</span>
+                  <span>{busy ? 'Signing In...' : 'Sign In as Shounak Shelke'}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -216,15 +252,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   Guest Session (Read-Only)
                 </div>
                 <p className="text-xs text-muted">
-                  No password required. Editing, deleting, importing, and recording are disabled.
+                  No password required. Reads live Supabase records; editing, deleting, importing, and recording are blocked by RLS.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => onAuthenticate('guest')}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
+                disabled={busy}
+                onClick={handleGuestEnter}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90 disabled:opacity-50"
               >
-                <span>Login as Guest</span>
+                <span>{busy ? 'Entering...' : 'Login as Guest'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>

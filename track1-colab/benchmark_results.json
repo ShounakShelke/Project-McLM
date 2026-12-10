@@ -1,0 +1,39 @@
+{
+  "paper_id": "track1-paper1",
+  "dataset": "HaluEval-QA-32-DryRun (Preview — replace with Colab T4 500-sample output)",
+  "seeds": [42, 101, 2026],
+  "model": "Qwen/Qwen2.5-1.5B-Instruct (4-bit NF4 on Colab T4)",
+  "verifier": "sentence-transformers/all-MiniLM-L6-v2 + cross-encoder/nli-deberta-v3-small + Logit-Entropy/Margin + microsoft/deberta-v3-small (5-fold CV)",
+  "hardware": "MacBook Dry-Run Preview (run Colab T4 notebook for full 500-sample GPU metrics)",
+  "samples_raw": 32,
+  "samples_audited": 27,
+  "samples_removed": 5,
+  "bootstrap_iterations": 1000,
+  "generated_at": "2026-12-10T16:01:34Z",
+  "notes": "Starter preview generated from the 32-sample local schema check (Mod A kept 27/32 samples, removing 5 noisy/duplicate/malformed rows). Run track1_hallucination_resurrection.ipynb on Google Colab T4 for full 500-sample metrics.",
+  "runs": [
+    {
+      "name": "Baseline (FactSelfCheck Triple)",
+      "auroc_mean": 0.9856,
+      "auroc_std": 0.0081,
+      "f1_mean": 0.5929,
+      "f1_std": 0.117,
+      "precision": 1.0,
+      "recall": 0.4314,
+      "latency_ms": 3.78,
+      "notes": "Raw 32-sample dry-run · greedy+3 stochastic (T=0.7) triple consistency"
+    },
+    {
+      "name": "Modified (Audited + Logit-Entropy + DeBERTa)",
+      "auroc_mean": 1.0,
+      "auroc_std": 0.0,
+      "f1_mean": 1.0,
+      "f1_std": 0.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "latency_ms": 3.96,
+      "p_value_vs_baseline": 0.017,
+      "notes": "Audited 27 samples · 5-fold CV hybrid verifier · p=0.017 (1,000-iter bootstrap)"
+    }
+  ]
+}

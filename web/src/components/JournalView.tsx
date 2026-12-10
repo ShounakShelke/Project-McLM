@@ -15,9 +15,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { uploadMediaBlob } from '../storage/db';
 import type { ExternalLink, JournalEntry, MediaAttachment } from '../types';
 import {
-  fileToDataUrl,
   formatDateTime,
   normalizeExternalUrl,
   toDatetimeLocalValue,
@@ -61,10 +61,11 @@ export const JournalView: React.FC<JournalViewProps> = ({
   const [audioNotes, setAudioNotes] = useState<MediaAttachment[]>([]);
   const [links, setLinks] = useState<ExternalLink[]>([]);
 
-  // Voice recorder state
+  // Voice recorder & media upload state
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recorderError, setRecorderError] = useState<string | null>(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
@@ -146,18 +147,28 @@ export const JournalView: React.FC<JournalViewProps> = ({
   const handleImageFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
     if (files.length === 0) return;
-    const loaded: MediaAttachment[] = [];
-    for (const file of files) {
-      const dataUrl = await fileToDataUrl(file);
-      loaded.push({
-        id: uid('img'),
-        name: file.name || `image-${Date.now()}.png`,
-        mimeType: file.type || 'image/png',
-        dataUrl,
-        createdAt: new Date().toISOString(),
-      });
+    setMediaBusy(true);
+    setRecorderError(null);
+    try {
+      const loaded: MediaAttachment[] = [];
+      for (const file of files) {
+        const name = file.name || `image-${Date.now()}.png`;
+        const mimeType = file.type || 'image/png';
+        const publicUrl = await uploadMediaBlob(file, 'images', name, mimeType);
+        loaded.push({
+          id: uid('img'),
+          name,
+          mimeType,
+          dataUrl: publicUrl,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      setImages((prev) => [...prev, ...loaded]);
+    } catch (err) {
+      setRecorderError(`Image upload failed: ${String(err)}`);
+    } finally {
+      setMediaBusy(false);
     }
-    setImages((prev) => [...prev, ...loaded]);
   };
 
   const handlePasteInModal = async (e: React.ClipboardEvent) => {
@@ -195,22 +206,29 @@ export const JournalView: React.FC<JournalViewProps> = ({
       };
 
       recorder.onstop = async () => {
-        const blob = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || 'audio/webm',
-        });
-        const dataUrl = await fileToDataUrl(blob);
-        setAudioNotes((prev) => [
-          ...prev,
-          {
-            id: uid('audio'),
-            name: `voice-note-${new Date().toLocaleTimeString()}.webm`,
-            mimeType: blob.type || 'audio/webm',
-            dataUrl,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
-        stream.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
+        setMediaBusy(true);
+        try {
+          const mime = recorder.mimeType || 'audio/webm';
+          const blob = new Blob(audioChunksRef.current, { type: mime });
+          const name = `voice-note-${Date.now()}.webm`;
+          const publicUrl = await uploadMediaBlob(blob, 'audio', name, mime);
+          setAudioNotes((prev) => [
+            ...prev,
+            {
+              id: uid('audio'),
+              name,
+              mimeType: mime,
+              dataUrl: publicUrl,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+        } catch (err) {
+          setRecorderError(`Audio upload failed: ${String(err)}`);
+        } finally {
+          setMediaBusy(false);
+          stream.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+        }
       };
 
       recorder.start();
@@ -605,7 +623,7 @@ export const JournalView: React.FC<JournalViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                     <ImagePlus className="h-3.5 w-3.5 text-primary" />
-                    Images ({images.length})
+                    Images ({images.length}) {mediaBusy && '· Uploading...'}
                   </span>
                   <button
                     type="button"

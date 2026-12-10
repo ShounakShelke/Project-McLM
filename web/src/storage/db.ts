@@ -1,92 +1,291 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { createStarterSeed } from '../data/seed';
 import type {
   AppMode,
+  BenchmarkSuite,
+  ExternalLink,
   JournalEntry,
+  MediaAttachment,
   Paper,
+  PaperStatus,
   Survey,
+  SurveyStatus,
   ThemeMode,
   Track,
   WorkspaceData,
 } from '../types';
+import { MEDIA_BUCKET, supabase } from './supabaseClient';
 
-interface McLMDB extends DBSchema {
-  tracks: { key: string; value: Track };
-  papers: { key: string; value: Paper };
-  surveys: { key: string; value: Survey };
-  journal_entries: { key: string; value: JournalEntry };
-  meta: { key: string; value: { key: string; value: unknown } };
+interface TrackRow {
+  id: string;
+  name: string;
+  description: string;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
 }
 
-const DB_NAME = 'mclm_workspace_db';
-const DB_VERSION = 1;
+interface PaperRow {
+  id: string;
+  track_id: string;
+  code: string;
+  title: string;
+  status: string;
+  target_venue: string;
+  paper_url: string;
+  benchmark_name: string;
+  benchmark_url: string;
+  repo_url: string;
+  colab_url: string;
+  drive_url: string;
+  github_url: string;
+  overleaf_url: string;
+  dataset_notes: string;
+  methodology_notes: string;
+  links: ExternalLink[] | null;
+  benchmark: BenchmarkSuite | null;
+  updated_at: string;
+}
 
-let dbPromise: Promise<IDBPDatabase<McLMDB>> | null = null;
+interface SurveyRow {
+  id: string;
+  track_id: string;
+  title: string;
+  url: string;
+  status: string;
+  zotero_key: string;
+  takeaways: string;
+  updated_at: string;
+}
 
-function getDb(): Promise<IDBPDatabase<McLMDB>> {
-  if (!dbPromise) {
-    dbPromise = openDB<McLMDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        if (!db.objectStoreNames.contains('tracks')) {
-          db.createObjectStore('tracks', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('papers')) {
-          db.createObjectStore('papers', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('surveys')) {
-          db.createObjectStore('surveys', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('journal_entries')) {
-          db.createObjectStore('journal_entries', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('meta')) {
-          db.createObjectStore('meta', { keyPath: 'key' });
-        }
-      },
-    });
-  }
-  return dbPromise;
+interface JournalRow {
+  id: string;
+  title: string;
+  timestamp: string;
+  notes: string;
+  tags: string[] | null;
+  images: MediaAttachment[] | null;
+  audio_notes: MediaAttachment[] | null;
+  links: ExternalLink[] | null;
+  updated_at: string;
+}
+
+function mapTrackFromRow(r: TrackRow): Track {
+  return {
+    id: r.id,
+    name: r.name ?? '',
+    description: r.description ?? '',
+    isActive: Boolean(r.is_active),
+    order: r.sort_order ?? 0,
+    createdAt: r.created_at ?? '',
+  };
+}
+
+function mapTrackToRow(t: Track): TrackRow {
+  return {
+    id: t.id,
+    name: t.name || '',
+    description: t.description || '',
+    is_active: Boolean(t.isActive),
+    sort_order: t.order ?? 0,
+    created_at: t.createdAt || new Date().toISOString(),
+  };
+}
+
+function mapPaperFromRow(r: PaperRow): Paper {
+  return {
+    id: r.id,
+    trackId: r.track_id ?? '',
+    code: r.code ?? '',
+    title: r.title ?? '',
+    status: (r.status || 'Literature Review') as PaperStatus,
+    targetVenue: r.target_venue ?? '',
+    paperUrl: r.paper_url ?? '',
+    benchmarkName: r.benchmark_name ?? '',
+    benchmarkUrl: r.benchmark_url ?? '',
+    repoUrl: r.repo_url ?? '',
+    colabUrl: r.colab_url ?? '',
+    driveUrl: r.drive_url ?? '',
+    githubUrl: r.github_url ?? '',
+    overleafUrl: r.overleaf_url ?? '',
+    datasetNotes: r.dataset_notes ?? '',
+    methodologyNotes: r.methodology_notes ?? '',
+    links: Array.isArray(r.links) ? r.links : [],
+    benchmark: r.benchmark && Array.isArray(r.benchmark.runs) ? r.benchmark : { runs: [] },
+    updatedAt: r.updated_at ?? '',
+  };
+}
+
+function mapPaperToRow(p: Paper): PaperRow {
+  return {
+    id: p.id,
+    track_id: p.trackId || '',
+    code: p.code || '',
+    title: p.title || '',
+    status: p.status || 'Literature Review',
+    target_venue: p.targetVenue || '',
+    paper_url: p.paperUrl || '',
+    benchmark_name: p.benchmarkName || '',
+    benchmark_url: p.benchmarkUrl || '',
+    repo_url: p.repoUrl || '',
+    colab_url: p.colabUrl || '',
+    drive_url: p.driveUrl || '',
+    github_url: p.githubUrl || '',
+    overleaf_url: p.overleafUrl || '',
+    dataset_notes: p.datasetNotes || '',
+    methodology_notes: p.methodologyNotes || '',
+    links: p.links || [],
+    benchmark: p.benchmark || { runs: [] },
+    updated_at: p.updatedAt || new Date().toISOString(),
+  };
+}
+
+function mapSurveyFromRow(r: SurveyRow): Survey {
+  return {
+    id: r.id,
+    trackId: r.track_id ?? '',
+    title: r.title ?? '',
+    url: r.url ?? '',
+    status: (r.status || 'To Read') as SurveyStatus,
+    zoteroKey: r.zotero_key ?? '',
+    takeaways: r.takeaways ?? '',
+    updatedAt: r.updated_at ?? '',
+  };
+}
+
+function mapSurveyToRow(s: Survey): SurveyRow {
+  return {
+    id: s.id,
+    track_id: s.trackId || '',
+    title: s.title || '',
+    url: s.url || '',
+    status: s.status || 'To Read',
+    zotero_key: s.zoteroKey || '',
+    takeaways: s.takeaways || '',
+    updated_at: s.updatedAt || new Date().toISOString(),
+  };
+}
+
+function mapJournalFromRow(r: JournalRow): JournalEntry {
+  return {
+    id: r.id,
+    title: r.title ?? '',
+    timestamp: r.timestamp ?? '',
+    notes: r.notes ?? '',
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    images: Array.isArray(r.images) ? r.images : [],
+    audioNotes: Array.isArray(r.audio_notes) ? r.audio_notes : [],
+    links: Array.isArray(r.links) ? r.links : [],
+    updatedAt: r.updated_at ?? '',
+  };
+}
+
+function mapJournalToRow(j: JournalEntry): JournalRow {
+  return {
+    id: j.id,
+    title: j.title || '',
+    timestamp: j.timestamp || new Date().toISOString(),
+    notes: j.notes || '',
+    tags: j.tags || [],
+    images: j.images || [],
+    audio_notes: j.audioNotes || [],
+    links: j.links || [],
+    updated_at: j.updatedAt || new Date().toISOString(),
+  };
 }
 
 export async function initAndLoadWorkspace(): Promise<WorkspaceData> {
-  const db = await getDb();
-  const seeded = await db.get('meta', 'seeded');
-
-  if (!seeded?.value) {
-    const starter = createStarterSeed();
-    await replaceWorkspaceData(starter);
-    await db.put('meta', { key: 'seeded', value: true });
-    return starter;
-  }
-
-  const [tracks, papers, surveys, journalEntries] = await Promise.all([
-    db.getAll('tracks'),
-    db.getAll('papers'),
-    db.getAll('surveys'),
-    db.getAll('journal_entries'),
+  const [tracksRes, papersRes, surveysRes, journalRes] = await Promise.all([
+    supabase.from('tracks').select('*').order('sort_order', { ascending: true }),
+    supabase.from('papers').select('*').order('updated_at', { ascending: false }),
+    supabase.from('surveys').select('*').order('updated_at', { ascending: false }),
+    supabase.from('journal_entries').select('*').order('timestamp', { ascending: false }),
   ]);
 
-  tracks.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  journalEntries.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+  if (tracksRes.error) throw tracksRes.error;
+  if (papersRes.error) throw papersRes.error;
+  if (surveysRes.error) throw surveysRes.error;
+  if (journalRes.error) throw journalRes.error;
 
-  return { tracks, papers, surveys, journalEntries };
+  return {
+    tracks: (tracksRes.data as TrackRow[]).map(mapTrackFromRow),
+    papers: (papersRes.data as PaperRow[]).map(mapPaperFromRow),
+    surveys: (surveysRes.data as SurveyRow[]).map(mapSurveyFromRow),
+    journalEntries: (journalRes.data as JournalRow[]).map(mapJournalFromRow),
+  };
+}
+
+export async function uploadMediaBlob(
+  blob: Blob,
+  folder: 'images' | 'audio',
+  filename: string,
+  mimeType: string
+): Promise<string> {
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safeName}`;
+  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
+    contentType: mimeType || blob.type || 'application/octet-stream',
+    upsert: true,
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+async function ensureUploadedAttachment(
+  att: MediaAttachment,
+  folder: 'images' | 'audio'
+): Promise<MediaAttachment> {
+  if (!att.dataUrl || !att.dataUrl.startsWith('data:')) {
+    return att;
+  }
+  const res = await fetch(att.dataUrl);
+  const blob = await res.blob();
+  const publicUrl = await uploadMediaBlob(blob, folder, att.name || `${att.id}`, att.mimeType);
+  return { ...att, dataUrl: publicUrl };
 }
 
 export async function replaceWorkspaceData(data: WorkspaceData): Promise<void> {
-  const db = await getDb();
-  const tx = db.transaction(['tracks', 'papers', 'surveys', 'journal_entries'], 'readwrite');
-  await Promise.all([
-    tx.objectStore('tracks').clear(),
-    tx.objectStore('papers').clear(),
-    tx.objectStore('surveys').clear(),
-    tx.objectStore('journal_entries').clear(),
+  // Upload any legacy inline dataURLs in journal attachments to Supabase Storage
+  const normalizedJournals: JournalEntry[] = [];
+  for (const j of data.journalEntries) {
+    const images = await Promise.all(
+      (j.images || []).map((img) => ensureUploadedAttachment(img, 'images'))
+    );
+    const audioNotes = await Promise.all(
+      (j.audioNotes || []).map((aud) => ensureUploadedAttachment(aud, 'audio'))
+    );
+    normalizedJournals.push({ ...j, images, audioNotes });
+  }
+
+  // Clear existing rows cleanly
+  const delResults = await Promise.all([
+    supabase.from('papers').delete().neq('id', ''),
+    supabase.from('surveys').delete().neq('id', ''),
+    supabase.from('tracks').delete().neq('id', ''),
+    supabase.from('journal_entries').delete().neq('id', ''),
   ]);
-  for (const t of data.tracks) await tx.objectStore('tracks').put(t);
-  for (const p of data.papers) await tx.objectStore('papers').put(p);
-  for (const s of data.surveys) await tx.objectStore('surveys').put(s);
-  for (const j of data.journalEntries) await tx.objectStore('journal_entries').put(j);
-  await tx.done;
-  await db.put('meta', { key: 'seeded', value: true });
+  for (const r of delResults) {
+    if (r.error) throw r.error;
+  }
+
+  if (data.tracks.length > 0) {
+    const { error } = await supabase.from('tracks').upsert(data.tracks.map(mapTrackToRow));
+    if (error) throw error;
+  }
+  if (data.papers.length > 0) {
+    const { error } = await supabase.from('papers').upsert(data.papers.map(mapPaperToRow));
+    if (error) throw error;
+  }
+  if (data.surveys.length > 0) {
+    const { error } = await supabase.from('surveys').upsert(data.surveys.map(mapSurveyToRow));
+    if (error) throw error;
+  }
+  if (normalizedJournals.length > 0) {
+    const { error } = await supabase
+      .from('journal_entries')
+      .upsert(normalizedJournals.map(mapJournalToRow));
+    if (error) throw error;
+  }
 }
 
 export async function resetToStarterSeed(): Promise<WorkspaceData> {
@@ -96,52 +295,58 @@ export async function resetToStarterSeed(): Promise<WorkspaceData> {
 }
 
 export async function putTrack(track: Track): Promise<void> {
-  const db = await getDb();
-  await db.put('tracks', track);
+  const { error } = await supabase.from('tracks').upsert(mapTrackToRow(track));
+  if (error) throw error;
 }
 
 export async function removeTrack(id: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('tracks', id);
+  const { error } = await supabase.from('tracks').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function putPaper(paper: Paper): Promise<void> {
-  const db = await getDb();
-  await db.put('papers', paper);
+  const { error } = await supabase.from('papers').upsert(mapPaperToRow(paper));
+  if (error) throw error;
 }
 
 export async function removePaper(id: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('papers', id);
+  const { error } = await supabase.from('papers').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function putSurvey(survey: Survey): Promise<void> {
-  const db = await getDb();
-  await db.put('surveys', survey);
+  const { error } = await supabase.from('surveys').upsert(mapSurveyToRow(survey));
+  if (error) throw error;
 }
 
 export async function removeSurvey(id: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('surveys', id);
+  const { error } = await supabase.from('surveys').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function putJournalEntry(entry: JournalEntry): Promise<void> {
-  const db = await getDb();
-  await db.put('journal_entries', entry);
+  const { error } = await supabase.from('journal_entries').upsert(mapJournalToRow(entry));
+  if (error) throw error;
 }
 
 export async function removeJournalEntry(id: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('journal_entries', id);
+  const { error } = await supabase.from('journal_entries').delete().eq('id', id);
+  if (error) throw error;
 }
 
-export async function getPreference<T>(key: string, fallback: T): Promise<T> {
-  const db = await getDb();
-  const row = await db.get('meta', key);
-  return row ? (row.value as T) : fallback;
+export function getPreference<T extends string>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(`mclm_pref_${key}`);
+    return raw ? (raw as T) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
-export async function setPreference(key: string, value: ThemeMode | AppMode | string): Promise<void> {
-  const db = await getDb();
-  await db.put('meta', { key, value });
+export function setPreference(key: string, value: ThemeMode | AppMode | string): void {
+  try {
+    window.localStorage.setItem(`mclm_pref_${key}`, value);
+  } catch {
+    // Ignore storage quota errors
+  }
 }

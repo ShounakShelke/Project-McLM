@@ -21,9 +21,8 @@ Academic and applied ML research usually breaks across disconnected tools: arXiv
 
 **Project McLM** unifies the entire research lifecycle into one **zero-backend monorepo** designed around three practical constraints:
 
-1. **Zero-Backend Static Hosting (`web/`)**:
-   - No backend server, no cloud database bill, and no API keys required.
-   - Runs 100% client-side on **GitHub Pages** or **Vercel** using **IndexedDB (`idb`)** for unlimited structured records, pasted screenshots, and browser-recorded voice memos—paired with portable **`.json`** and **`.sqlite`** (`sql.js` WebAssembly) exports.
+1. **Static Frontend + Supabase Cloud Persistence (`web/`)**:
+   - No custom backend server to host: the Vite React SPA deploys statically and persists all records, images, and audio recordings directly to **Supabase Postgres + Supabase Storage + Supabase Auth** (with **Row-Level Security** enforcing read-only `Guest` access vs. authenticated `Admin` writes), alongside portable **`.json`** and **`.sqlite`** (`sql.js` WebAssembly) exports.
 2. **Compute Split (MacBook Air M5 vs. Google Colab T4)**:
    - Local laptop (`<50 GB` free disk) is reserved for UI development, writing code, and `<60s` 32-sample `--dry_run` pipeline checks.
    - Heavy 1B–3B LLM experiments (`Qwen/Qwen2.5-1.5B-Instruct` 4-bit NF4, `DeBERTa-v3-small`, 500-sample multi-seed runs) execute on **Google Colab T4 / Kaggle T4** and persist artifacts to **Google Drive** (`/content/drive/MyDrive/McLM_Research/track1/`).
@@ -41,30 +40,31 @@ Academic and applied ML research usually breaks across disconnected tools: arXiv
 
 ```mermaid
 flowchart TB
-    subgraph Client["Browser Client (Zero-Backend SPA — React + TypeScript + Vite)"]
+    subgraph Client["Browser Client (Static SPA — React + TypeScript + Vite)"]
         Gate["Single-Session Profile Gate\n(Shounak Shelke Admin vs. Read-Only Guest)"]
-        Gate -->|"Admin (shounak.s)"| AppShell["App Shell + Notebook Grid UI\n(General Light / Studio Dark)"]
-        Gate -->|"Guest (Read-Only)"| AppShell
+        Gate -->|"Admin (Supabase Auth)"| AppShell["App Shell + Notebook Grid UI\n(General Light / Studio Dark)"]
+        Gate -->|"Guest (Read-Only Anon)"| AppShell
 
         AppShell -->|"Mode Switcher"| Research["Research Mode\nTracks & Papers + Surveys Hub"]
         AppShell -->|"Mode Switcher"| Journal["Journal Mode\nMarkdown + Images + Voice Notes + Dynamic Tags"]
         AppShell -->|"Admin Only"| Backup["Backup Drawer\n.json & .sqlite (sql.js WASM)"]
 
         Research --> PaperPage["Paper Detail & Benchmark Dashboard\n(Recharts + Seed Mean ± Std + p-value)"]
-        Research <--> IDB[("IndexedDB via idb\ntracks | papers | surveys | journal_entries | meta")]
-        Journal <--> IDB
-        Backup <--> IDB
+        Research <--> Supa[("Supabase Postgres + RLS\ntracks | papers | surveys | journal_entries")]
+        Journal <--> Supa
+        Journal <--> Media[("Supabase Storage\nmclm-media bucket")]
+        Backup <--> Supa
         Backup <-->|"sql-wasm-browser.wasm"| SQLite[("SQLite .sqlite File\nTables: research_records, journal_entries")]
     end
 
-    subgraph Colab["Compute Pipeline (track1-colab/ on Google Colab T4 / MacBook Dry-Run)"]
-        Audit["Mod A: data_audit.py\nDedup + Malformed + Noisy Labels -> audited_eval.jsonl"]
-        Baseline["Step 1: fact_self_check.py\nQwen2.5-1.5B (NF4) + Triples + MiniLM + NLI\n-> error_analysis_baseline.csv"]
-        Hybrid["Mod B: hybrid_verifier.py\nLogit Entropy + Top-2 Margin + DeBERTa (5-fold CV)"]
-        Stats["Step 3: eval_stats.py\nSeeds [42, 101, 2026] + 1,000-iter Paired Bootstrap"]
+    subgraph Colab["All-in-One Colab T4 Notebook (track1-colab/track1_hallucination_resurrection.ipynb)"]
+        Audit["Cell 3 (Mod A): Dataset Loader & Audit\nUploaded JSONL or HF 500 -> audited_eval.jsonl"]
+        Baseline["Cell 4 (Step 1): FactSelfCheck Baseline\nQwen2.5-1.5B (NF4) + Triples + MiniLM + NLI\n-> error_analysis_baseline.csv"]
+        Hybrid["Cell 5 (Mod B): Hybrid Verifier\nLogit Entropy + Top-2 Margin + DeBERTa (5-fold CV)"]
+        Stats["Cell 6 (Step 3): Multi-Seed Stats\nSeeds [42, 101, 2026] + 1,000-iter Paired Bootstrap"]
 
         Audit --> Baseline --> Hybrid --> Stats
-        Stats --> Drive[("Google Drive\n/MyDrive/McLM_Research/track1/\nbenchmark_results.json")]
+        Stats --> Drive[("Colab / Optional Google Drive\nbenchmark_results.json")]
     end
 
     Drive -->|"Import benchmark_results.json"| PaperPage
@@ -74,8 +74,8 @@ flowchart TB
 
 | Layer | Module | Responsibility |
 | :--- | :--- | :--- |
-| **Session Gate** | `components/LoginPage.tsx`, `App.tsx` | Single-session auth via `sessionStorage` (`mclm_session_role`). Enforces read-only guardrails on both UI controls and state mutators when `role === 'guest'`. |
-| **IndexedDB Store** | `storage/db.ts` | Persistent `mclm_workspace_db` with object stores `tracks`, `papers`, `surveys`, `journal_entries`, and `meta`. Stores base64 image & audio attachments without LocalStorage's 5 MB cap. |
+| **Session Gate** | `components/LoginPage.tsx`, `App.tsx` | Single-session auth via `supabase.auth` (`sessionStorage`) and `app_metadata.role = 'admin'`. Enforces read-only guardrails in UI & Postgres RLS when `role === 'guest'`. |
+| **Supabase Data Layer** | `storage/supabaseClient.ts`, `storage/db.ts` | Persistent Postgres tables (`tracks`, `papers`, `surveys`, `journal_entries`) + `mclm-media` Storage bucket for screenshots and audio clips. |
 | **Backup Engine** | `storage/backup.ts`, `components/BackupDrawer.tsx` | Exports/imports full `.json` snapshots and `.sqlite` databases compiled in-browser via `sql.js` WebAssembly (`research_records` and `journal_entries` tables). |
 | **Research Mode** | `components/ResearchView.tsx`, `PaperDetailView.tsx`, `BenchmarkDashboard.tsx` | Full optional-field CRUD for Tracks, Papers, External Redirects (Colab/Drive/GitHub/Overleaf), Markdown notes, Literature Surveys Hub, and Recharts benchmark comparisons. |
 | **Journal Mode** | `components/JournalView.tsx` | Isolated study & experiment log supporting Markdown, clipboard image paste (`Cmd+V`/`Ctrl+V`), file upload, `MediaRecorder` voice notes with inline playback, and dynamic user-created tags. |
@@ -116,7 +116,7 @@ Project McLM/
 ├── .gitignore
 ├── README.md                            # Project Idea, Architecture & Demo Guide
 ├── demo.md                              # Focused local walkthrough checklist
-├── run.sh                               # Unified CLI runner (web | build | dry-run | check)
+├── run.sh                               # Web dev & build runner (web | build)
 ├── web/                                 # Zero-Backend React + TS + Vite Portal
 │   ├── public/
 │   │   ├── sql-wasm.wasm                # SQLite WebAssembly runtime
@@ -136,71 +136,53 @@ Project McLM/
 │   │   ├── data/seed.ts                 # Pre-seeded Tracks 1–4, Papers, Surveys
 │   │   ├── storage/
 │   │   │   ├── backup.ts                # .json and sql.js .sqlite export/import
-│   │   │   └── db.ts                    # IndexedDB (idb) persistence
+│   │   │   ├── db.ts                    # Supabase Postgres + Storage CRUD
+│   │   │   └── supabaseClient.ts        # Supabase client (sessionStorage auth)
 │   │   ├── utils/helpers.ts
 │   │   ├── App.tsx
 │   │   ├── index.css                    # Notebook square-grid & Light/Dark variables
 │   │   └── types.ts
 │   ├── vercel.json                      # SPA fallback rewrites for Vercel
 │   └── vite.config.ts                   # Supports VITE_BASE_PATH for GitHub Pages
-└── track1-colab/                        # Track 1 Hallucination Auditing Pipeline
-    ├── track1_hallucination_resurrection.ipynb
-    ├── requirements.txt                 # Full GPU dependencies (Colab / Kaggle T4)
-    ├── requirements-dryrun.txt          # Lightweight local Mac dry-run deps (~80 MB)
-    └── src/
-        ├── config.py                    # Drive / local output path resolver
-        ├── data_audit.py                # Mod A dataset auditing -> audited_eval.jsonl
-        ├── fact_self_check.py           # Step 1 FactSelfCheck + entropy/margin signals
-        ├── hybrid_verifier.py           # Mod B 5-fold CV logistic + DeBERTa verifier
-        ├── eval_stats.py                # Multi-seed stats & 1,000-iter paired bootstrap
-        └── run_benchmark.py             # CLI orchestrator (--dry_run / --backend hf)
+└── track1-colab/                        # All-in-One Colab T4 Experiment Package
+    ├── track1_hallucination_resurrection.ipynb  # Self-contained Colab T4 notebook
+    ├── track1_dataset.jsonl             # Ready-to-upload HaluEval-format dataset
+    └── benchmark_results.json           # Preview JSON schema for McLM import
 ```
 
 ---
 
 ## 4. Track 1 ML Pipeline Architecture (`track1-colab/`)
 
-1. **Google Drive Persistence**:
-   - Mounts `/content/drive` in Colab and saves all caches, checkpoints, CSVs, and outputs under `/content/drive/MyDrive/McLM_Research/track1/` (automatically falls back to `track1-colab/outputs/track1/` locally).
-2. **Step 1 — Resurrect Baseline (`fact_self_check.py`)**:
-   - Loads a deterministic 500-sample slice of `HaluEval` (QA) or `TruthfulQA` (`32` samples with `--dry_run`).
-   - Runs `Qwen/Qwen2.5-1.5B-Instruct` (4-bit NF4 on T4) for **1 greedy + 3 stochastic (`temp=0.7`)** generations.
+Everything for Track 1 lives in a single self-contained Google Colab notebook ([track1_hallucination_resurrection.ipynb](./track1-colab/track1_hallucination_resurrection.ipynb)):
+
+1. **Optional Google Drive Mount (Cell 1)**:
+   - Toggle `USE_GOOGLE_DRIVE = True` to save outputs under `/content/drive/MyDrive/McLM_Research/track1/`, or keep `False` to run cleanly inside `/content/track1_outputs/` without Drive.
+2. **Dataset Loader & Mod A Audit (Cell 3)**:
+   - Supports either `DATASET_SOURCE = "uploaded"` (upload `track1_dataset.jsonl`) or `"huggingface"` (500-sample deterministic slice of `pminervini/HaluEval` / `truthful_qa`), with `DRY_RUN = True` (32 samples) for `<60s` smoke tests.
+   - Flags and removes exact/near-duplicate prompts, malformed prompts (short/encoding/HTML noise), and contradictory labels into `audited_eval.jsonl` + `audit_summary.json`.
+3. **Step 1 — Resurrect Baseline (Cell 4)**:
+   - Runs `Qwen/Qwen2.5-1.5B-Instruct` (4-bit NF4 on Colab T4) for **1 greedy + 3 stochastic (`temp=0.7`)** generations.
    - Decomposes claims into atomic `(subject, relation, object)` triples and scores consistency using `sentence-transformers/all-MiniLM-L6-v2` cosine similarity + NLI entailment (`cross-encoder/nli-deberta-v3-small`).
    - Exports the top 50 baseline errors to `error_analysis_baseline.csv`.
-3. **Step 2 — Controlled Modifications**:
-   - **Mod A (`data_audit.py`)**: Flags and removes exact/near-duplicate prompts, malformed prompts (short/encoding/HTML noise), and contradictory labels into `audited_eval.jsonl` + `reports/audit_summary.json`.
-   - **Mod B (`hybrid_verifier.py`)**: Captures token-level **predictive entropy** ($-\sum p \log p$) and **top-2 logit margin** ($z_{(1)} - z_{(2)}$) during greedy decoding, then combines them with triple-consistency and `microsoft/deberta-v3-small` alignment features via a **5-fold stratified CV** logistic meta-verifier.
-4. **Step 3 — Multi-Seed Stats & Frontend Bridge (`eval_stats.py`)**:
-   - Evaluates across seeds `[42, 101, 2026]`.
-   - Computes AUROC (mean ± std), F1 (mean ± std), Precision, Recall, per-sample Latency (ms), and a **1,000-iteration paired bootstrap** $p$-value.
-   - Writes `benchmark_results.json` matching the exact schema imported by Project McLM:
+4. **Step 2 — Controlled Modification Mod B (Cell 5)**:
+   - Captures token-level **predictive entropy** ($-\sum p \log p$) and **top-2 logit margin** ($z_{(1)} - z_{(2)}$) during greedy decoding, then combines them with triple-consistency and `microsoft/deberta-v3-small` alignment features via a **5-fold stratified CV** logistic meta-verifier.
+5. **Step 3 — Multi-Seed Stats, Plots & Frontend Bridge (Cells 6–7)**:
+   - Evaluates across seeds `[42, 101, 2026]`, computes AUROC, F1, Precision, Recall, latency (ms), and a **1,000-iteration paired bootstrap** $p$-value, renders a Colab Matplotlib chart, and exports `benchmark_results.json` (including dataset name, seeds, model, verifier, hardware, and audit counts) for direct import into **Project McLM**:
      ```json
      {
        "paper_id": "track1-paper1",
        "dataset": "HaluEval-QA-500 (Raw vs Audited)",
        "seeds": [42, 101, 2026],
+       "model": "Qwen/Qwen2.5-1.5B-Instruct (4-bit NF4)",
+       "hardware": "Google Colab (Tesla T4)",
+       "samples_raw": 500,
+       "samples_audited": 482,
+       "samples_removed": 18,
+       "bootstrap_iterations": 1000,
        "runs": [
-         {
-           "name": "Baseline (FactSelfCheck Triple)",
-           "auroc_mean": 0.0,
-           "auroc_std": 0.0,
-           "f1_mean": 0.0,
-           "f1_std": 0.0,
-           "precision": 0.0,
-           "recall": 0.0,
-           "latency_ms": 0.0
-         },
-         {
-           "name": "Modified (Audited + Logit-Entropy + DeBERTa)",
-           "auroc_mean": 0.0,
-           "auroc_std": 0.0,
-           "f1_mean": 0.0,
-           "f1_std": 0.0,
-           "precision": 0.0,
-           "recall": 0.0,
-           "latency_ms": 0.0,
-           "p_value_vs_baseline": 0.0
-         }
+         { "name": "Baseline (FactSelfCheck Triple)", "auroc_mean": 0.0, "auroc_std": 0.0, "f1_mean": 0.0, "f1_std": 0.0, "precision": 0.0, "recall": 0.0, "latency_ms": 0.0 },
+         { "name": "Modified (Audited + Logit-Entropy + DeBERTa)", "auroc_mean": 0.0, "auroc_std": 0.0, "f1_mean": 0.0, "f1_std": 0.0, "precision": 0.0, "recall": 0.0, "latency_ms": 0.0, "p_value_vs_baseline": 0.0 }
        ]
      }
      ```
@@ -219,7 +201,7 @@ Open `http://localhost:5173`.
 ### Step B: Test Two-Profile Session Auth
 1. On the Login screen, first click **Guest** → **Login as Guest** to verify that create/edit/delete/import/record/backup buttons are locked in strict Read-Only mode.
 2. Click **Sign Out** in the top-right navbar.
-3. Select **Shounak Shelke**, enter your Admin credentials (`shounak.s` / `Shounak@3011`), and sign in.
+3. Select **Shounak Shelke**, enter your Supabase Admin email & password, and sign in.
 
 ### Step C: Explore Research Mode & Pre-Seeded Tracks
 1. Switch between **General Light** and **Studio Dark** in the navbar (notice the square-block notebook grid adapts to both themes).
@@ -228,17 +210,15 @@ Open `http://localhost:5173`.
    - Click **Edit Redirect URLs** to paste your live Google Colab notebook URL & Google Drive folder URL, then click **Save Changes**.
 3. Switch to the **Literature Surveys Hub** sub-tab to search across all tracks, filter by status (`To Read | Reading | Summarized`), and edit Zotero keys or takeaways.
 
-### Step D: Run Track 1 `--dry_run` & Bridge to Project McLM
-In a second terminal from the repository root:
-```bash
-./run.sh dry-run
-```
-This creates a lightweight `.venv` (`requirements-dryrun.txt`, no multi-GB model download) and executes the 32-sample pipeline across seeds `[42, 101, 2026]` in `<5s`, generating `track1-colab/outputs/track1/benchmark_results.json`.
+### Step D: Run Track 1 on Google Colab T4 & Bridge to Project McLM
+1. Upload `track1-colab/track1_hallucination_resurrection.ipynb` to Google Colab and select **Runtime → Change runtime type → T4 GPU**.
+2. Optionally upload `track1-colab/track1_dataset.jsonl` (and set `DATASET_SOURCE = "uploaded"`) or leave `"huggingface"` for the 500-sample HaluEval slice. Toggle `USE_GOOGLE_DRIVE = True` if you want outputs saved to Drive.
+3. Run all cells to generate and download `benchmark_results.json` (or test the dashboard right away with `track1-colab/benchmark_results.json`).
 
 Now return to **Paper-1** in Project McLM:
 1. Click **Import `benchmark_results.json`** under **Comparison & Benchmark Dashboard**.
-2. Select `track1-colab/outputs/track1/benchmark_results.json`.
-3. The Recharts grouped bar chart and comparison table populate automatically with AUROC, F1, Precision, Recall, Latency (ms), deltas, and bootstrap $p$-value.
+2. Select your downloaded `benchmark_results.json` (or `track1-colab/benchmark_results.json`).
+3. The Recharts grouped bar chart, Colab run metadata (Dataset, Seeds, Model, Verifier, Hardware, Audit counts), and comparison table populate automatically.
 
 ### Step E: Test Journal Mode & Zero-Backend Backups
 1. Switch to **Journal Mode** via the top navbar pill switcher.
@@ -256,6 +236,4 @@ Now return to **Paper-1** in Project McLM:
 ```bash
 ./run.sh web       # Install web deps (if needed) and start Vite dev server
 ./run.sh build     # Run tsc --noEmit and vite production build in web/
-./run.sh dry-run   # Verify/build lightweight .venv and run 32-sample Track 1 dry-run
-./run.sh check     # Run both build and dry-run end-to-end
 ```
