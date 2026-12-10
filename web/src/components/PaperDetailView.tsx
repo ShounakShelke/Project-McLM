@@ -1,0 +1,552 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Code2,
+  ExternalLink as ExternalLinkIcon,
+  FileText,
+  FolderGit2,
+  HardDrive,
+  Link2,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import type {
+  BenchmarkSuite,
+  ExternalLink,
+  Paper,
+  PaperStatus,
+  ThemeMode,
+  Track,
+} from '../types';
+import { formatDateTime, normalizeExternalUrl, uid } from '../utils/helpers';
+import { BenchmarkDashboard } from './BenchmarkDashboard';
+import { MarkdownLite } from './MarkdownLite';
+
+interface PaperDetailViewProps {
+  paper: Paper;
+  tracks: Track[];
+  theme: ThemeMode;
+  readOnly?: boolean;
+  onBack: () => void;
+  onSavePaper: (next: Paper) => Promise<void>;
+  onDeletePaper: (id: string) => Promise<void>;
+}
+
+const PAPER_STATUSES: PaperStatus[] = [
+  'Literature Review',
+  'Resurrecting Baseline',
+  'Modifying',
+  'Writing',
+  'Submitted',
+];
+
+export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
+  paper,
+  tracks,
+  theme,
+  readOnly = false,
+  onBack,
+  onSavePaper,
+  onDeletePaper,
+}) => {
+  const [draft, setDraft] = useState<Paper>(paper);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [editingRedirectUrls, setEditingRedirectUrls] = useState(false);
+  const [notesMode, setNotesMode] = useState<'preview' | 'edit'>('preview');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    setDraft(paper);
+    setConfirmDelete(false);
+  }, [paper]);
+
+  const persistDraft = async (nextDraft: Paper = draft) => {
+    const updated: Paper = {
+      ...nextDraft,
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(updated);
+    await onSavePaper(updated);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 1800);
+  };
+
+  const handleBenchmarkUpdate = async (nextBenchmark: BenchmarkSuite) => {
+    const updated: Paper = {
+      ...draft,
+      benchmark: nextBenchmark,
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(updated);
+    await onSavePaper(updated);
+  };
+
+  const addCustomLink = () => {
+    const nextLinks: ExternalLink[] = [
+      ...(draft.links || []),
+      { id: uid('link'), label: '', url: '' },
+    ];
+    setDraft({ ...draft, links: nextLinks });
+  };
+
+  const updateCustomLink = (id: string, field: 'label' | 'url', value: string) => {
+    setDraft({
+      ...draft,
+      links: (draft.links || []).map((l) => (l.id === id ? { ...l, [field]: value } : l)),
+    });
+  };
+
+  const removeCustomLink = (id: string) => {
+    setDraft({
+      ...draft,
+      links: (draft.links || []).filter((l) => l.id !== id),
+    });
+  };
+
+  const redirectButtons: Array<{
+    key: 'colabUrl' | 'driveUrl' | 'githubUrl' | 'overleafUrl';
+    label: string;
+    icon: React.ReactNode;
+    placeholder: string;
+  }> = [
+    {
+      key: 'colabUrl',
+      label: 'Open Google Colab',
+      icon: <Sparkles className="h-3.5 w-3.5" />,
+      placeholder: 'https://colab.research.google.com/drive/...',
+    },
+    {
+      key: 'driveUrl',
+      label: 'Open Google Drive',
+      icon: <HardDrive className="h-3.5 w-3.5" />,
+      placeholder: 'https://drive.google.com/drive/folders/...',
+    },
+    {
+      key: 'githubUrl',
+      label: 'Open GitHub',
+      icon: <FolderGit2 className="h-3.5 w-3.5" />,
+      placeholder: 'https://github.com/...',
+    },
+    {
+      key: 'overleafUrl',
+      label: 'Open Overleaf',
+      icon: <FileText className="h-3.5 w-3.5" />,
+      placeholder: 'https://www.overleaf.com/project/...',
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Tracks &amp; Papers
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[11px] text-muted">
+            Updated {formatDateTime(draft.updatedAt)}
+          </span>
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                onClick={() => persistDraft()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
+              >
+                {savedNotice ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+                {savedNotice ? 'Saved' : 'Save Changes'}
+              </button>
+              {!confirmDelete ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-accent hover:text-accent"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onDeletePaper(paper.id)}
+                    className="rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="rounded-lg border border-borderc px-2.5 py-1.5 text-xs text-ink"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Metadata & External Redirects Card */}
+      <section className="mclm-card p-5 space-y-5">
+        <fieldset disabled={readOnly} className="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <label className="md:col-span-2 space-y-1 text-xs">
+            <span className="font-medium text-muted">Paper Code</span>
+            <input
+              type="text"
+              value={draft.code}
+              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+              placeholder="Paper-1"
+              className="mclm-input w-full px-3 py-2 font-mono"
+            />
+          </label>
+
+          <label className="md:col-span-6 space-y-1 text-xs">
+            <span className="font-medium text-muted">Paper Title (Optional)</span>
+            <input
+              type="text"
+              value={draft.title}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              placeholder="Untitled Paper"
+              className="mclm-input w-full px-3 py-2 font-heading text-sm font-semibold"
+            />
+          </label>
+
+          <label className="md:col-span-4 space-y-1 text-xs">
+            <span className="font-medium text-muted">Status</span>
+            <select
+              value={draft.status}
+              onChange={(e) => setDraft({ ...draft, status: e.target.value as PaperStatus })}
+              className="mclm-input w-full px-3 py-2"
+            >
+              {PAPER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="md:col-span-4 space-y-1 text-xs">
+            <span className="font-medium text-muted">Track</span>
+            <select
+              value={draft.trackId}
+              onChange={(e) => setDraft({ ...draft, trackId: e.target.value })}
+              className="mclm-input w-full px-3 py-2"
+            >
+              <option value="">Unassigned Track</option>
+              {tracks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name || t.id}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="md:col-span-4 space-y-1 text-xs">
+            <span className="font-medium text-muted">Target Venue</span>
+            <input
+              type="text"
+              value={draft.targetVenue}
+              onChange={(e) => setDraft({ ...draft, targetVenue: e.target.value })}
+              placeholder="e.g. EMNLP / ACL / COLING"
+              className="mclm-input w-full px-3 py-2"
+            />
+          </label>
+
+          <label className="md:col-span-4 space-y-1 text-xs">
+            <span className="font-medium text-muted">Paper / arXiv URL</span>
+            <div className="flex gap-1.5">
+              <input
+                type="url"
+                value={draft.paperUrl}
+                onChange={(e) => setDraft({ ...draft, paperUrl: e.target.value })}
+                placeholder="https://arxiv.org/abs/..."
+                className="mclm-input w-full px-3 py-2 font-mono text-xs"
+              />
+              {draft.paperUrl?.trim() && (
+                <a
+                  href={normalizeExternalUrl(draft.paperUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-borderc bg-surface-alt px-2.5 text-primary hover:border-primary"
+                  title="Open Paper URL"
+                >
+                  <ExternalLinkIcon className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+          </label>
+
+          <label className="md:col-span-6 space-y-1 text-xs">
+            <span className="font-medium text-muted">Benchmark Name</span>
+            <input
+              type="text"
+              value={draft.benchmarkName}
+              onChange={(e) => setDraft({ ...draft, benchmarkName: e.target.value })}
+              placeholder="e.g. HalluLens"
+              className="mclm-input w-full px-3 py-2"
+            />
+          </label>
+
+          <label className="md:col-span-6 space-y-1 text-xs">
+            <span className="font-medium text-muted">Benchmark URL</span>
+            <div className="flex gap-1.5">
+              <input
+                type="url"
+                value={draft.benchmarkUrl}
+                onChange={(e) => setDraft({ ...draft, benchmarkUrl: e.target.value })}
+                placeholder="https://aclanthology.org/..."
+                className="mclm-input w-full px-3 py-2 font-mono text-xs"
+              />
+              {draft.benchmarkUrl?.trim() && (
+                <a
+                  href={normalizeExternalUrl(draft.benchmarkUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-borderc bg-surface-alt px-2.5 text-primary hover:border-primary"
+                  title="Open Benchmark URL"
+                >
+                  <ExternalLinkIcon className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+          </label>
+        </fieldset>
+
+        {/* External Redirect Buttons */}
+        <div className="border-t border-borderc pt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+              External Workspace Redirects
+            </span>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setEditingRedirectUrls((v) => !v)}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                {editingRedirectUrls ? 'Hide URL Inputs' : 'Edit Redirect URLs'}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {redirectButtons.map((btn) => {
+              const rawUrl = draft[btn.key] || '';
+              const hasUrl = Boolean(rawUrl.trim());
+              return hasUrl ? (
+                <a
+                  key={btn.key}
+                  href={normalizeExternalUrl(rawUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white dark:hover:text-slate-950"
+                >
+                  {btn.icon}
+                  <span>{btn.label}</span>
+                  <ExternalLinkIcon className="h-3 w-3 opacity-70" />
+                </a>
+              ) : readOnly ? (
+                <span
+                  key={btn.key}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-borderc bg-surface-alt px-3 py-1.5 text-xs font-medium text-muted opacity-65"
+                >
+                  {btn.icon}
+                  <span>{btn.label} (Not Set)</span>
+                </span>
+              ) : (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={() => setEditingRedirectUrls(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-borderc bg-surface-alt px-3 py-1.5 text-xs font-medium text-muted hover:border-primary hover:text-primary"
+                >
+                  {btn.icon}
+                  <span>{btn.label} (Set URL)</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {!readOnly && editingRedirectUrls && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-borderc bg-surface-alt/60 p-3 md:grid-cols-2">
+              {redirectButtons.map((btn) => (
+                <label key={btn.key} className="space-y-1 text-xs">
+                  <span className="font-medium text-muted">{btn.label} URL</span>
+                  <input
+                    type="url"
+                    value={draft[btn.key] || ''}
+                    onChange={(e) => setDraft({ ...draft, [btn.key]: e.target.value })}
+                    placeholder={btn.placeholder}
+                    className="mclm-input w-full px-2.5 py-1.5 font-mono text-xs"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Custom Links CRUD */}
+        <div className="border-t border-borderc pt-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+              <Link2 className="h-3.5 w-3.5 text-primary" />
+              Additional Links
+            </span>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={addCustomLink}
+                className="inline-flex items-center gap-1 rounded-md border border-borderc px-2.5 py-1 text-xs font-medium text-ink hover:border-primary hover:text-primary"
+              >
+                <Plus className="h-3 w-3" /> Add Link
+              </button>
+            )}
+          </div>
+
+          {(draft.links || []).length > 0 && (
+            <div className="space-y-2">
+              {(draft.links || []).map((link) => (
+                <div key={link.id} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly={readOnly}
+                    value={link.label}
+                    onChange={(e) => updateCustomLink(link.id, 'label', e.target.value)}
+                    placeholder="Label (optional)"
+                    className="mclm-input flex-1 min-w-[140px] px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="url"
+                    readOnly={readOnly}
+                    value={link.url}
+                    onChange={(e) => updateCustomLink(link.id, 'url', e.target.value)}
+                    placeholder="https://..."
+                    className="mclm-input flex-[2] min-w-[200px] px-2.5 py-1.5 font-mono text-xs"
+                  />
+                  {link.url?.trim() && (
+                    <a
+                      href={normalizeExternalUrl(link.url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-borderc p-1.5 text-primary hover:border-primary"
+                    >
+                      <ExternalLinkIcon className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => removeCustomLink(link.id)}
+                      className="rounded-lg border border-borderc p-1.5 text-muted hover:border-accent hover:text-accent"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Dataset & Methodology Notes */}
+      <section className="mclm-card p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Code2 className="h-4 w-4 text-primary" />
+            <h3 className="font-heading text-base font-bold text-ink">
+              Dataset &amp; Methodology Notes
+            </h3>
+          </div>
+          {!readOnly && (
+            <div className="flex rounded-lg border border-borderc bg-surface-alt p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setNotesMode('preview')}
+                className={`rounded-md px-2.5 py-1 font-medium ${
+                  notesMode === 'preview'
+                    ? 'bg-primary text-white dark:text-slate-950'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotesMode('edit')}
+                className={`rounded-md px-2.5 py-1 font-medium ${
+                  notesMode === 'edit'
+                    ? 'bg-primary text-white dark:text-slate-950'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Edit Markdown
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!readOnly && notesMode === 'edit' ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-muted">Dataset &amp; Audit Notes</span>
+              <textarea
+                rows={6}
+                value={draft.datasetNotes}
+                onChange={(e) => setDraft({ ...draft, datasetNotes: e.target.value })}
+                placeholder="Dataset slices, Drive paths, audit rules..."
+                className="mclm-input w-full p-3 font-mono text-xs"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-muted">Methodology &amp; Ablation Notes</span>
+              <textarea
+                rows={6}
+                value={draft.methodologyNotes}
+                onChange={(e) => setDraft({ ...draft, methodologyNotes: e.target.value })}
+                placeholder="Baseline resurrection steps, modifications, model configs..."
+                className="mclm-input w-full p-3 font-mono text-xs"
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-borderc bg-surface-alt/40 p-4">
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+                Dataset &amp; Audit
+              </div>
+              <MarkdownLite content={draft.datasetNotes} />
+            </div>
+            <div className="rounded-xl border border-borderc bg-surface-alt/40 p-4">
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+                Methodology &amp; Ablations
+              </div>
+              <MarkdownLite content={draft.methodologyNotes} />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Comparison & Benchmark Dashboard */}
+      <BenchmarkDashboard
+        paperId={draft.id}
+        benchmark={draft.benchmark || { paper_id: draft.id, dataset: '', seeds: [], runs: [] }}
+        theme={theme}
+        readOnly={readOnly}
+        onUpdateBenchmark={handleBenchmarkUpdate}
+      />
+    </div>
+  );
+};

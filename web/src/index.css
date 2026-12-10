@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'Astryx';
+  src: local('Astryx'), local('Astryx Regular');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Google Sans';
+  src: local('Google Sans'), local('Google Sans Regular');
+  font-display: swap;
+}
+
+:root {
+  /* Light Mode — General Light Theme */
+  --bg-canvas: #F8F9FA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #F1F3F5;
+  --border-color: #E5E7EB;
+  --color-primary: #B7202E;
+  --color-accent: #ED1C24;
+  --color-positive: #047857;
+  --text-primary: #1A1D20;
+  --text-muted: #58595B;
+  --grid-line: rgba(26, 29, 32, 0.055);
+  --primary-soft: rgba(183, 32, 46, 0.09);
+  --accent-soft: rgba(237, 28, 36, 0.08);
+}
+
+html.dark {
+  /* Dark Mode — ML/DL Researcher Studio */
+  --bg-canvas: #0B0F17;
+  --bg-surface: #121826;
+  --bg-surface-alt: #161E2E;
+  --border-color: #1E293B;
+  --color-primary: #38BDF8;
+  --color-accent: #A78BFA;
+  --color-positive: #34D399;
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+  --grid-line: rgba(148, 163, 184, 0.07);
+  --primary-soft: rgba(56, 189, 248, 0.12);
+  --accent-soft: rgba(167, 139, 250, 0.14);
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Google Sans', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 26px 26px;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .font-heading {
+    font-family: 'Astryx', 'Space Grotesk', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.mclm-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+}
+
+.mclm-input {
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 0.5rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.mclm-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 9999px;
+}

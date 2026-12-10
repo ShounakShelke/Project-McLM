@@ -1,0 +1,236 @@
+import type { WorkspaceData } from '../types';
+
+export const STARTER_TAGS: string[] = [];
+
+export function createStarterSeed(): WorkspaceData {
+  const now = new Date().toISOString();
+
+  return {
+    tracks: [
+      {
+        id: 'track-1',
+        name: 'Track 1 — LLM Hallucinations',
+        description:
+          'Active primary research track: resurrecting FactSelfCheck baseline, dataset auditing (HaluEval / TruthfulQA), and hybrid logit-entropy + DeBERTa verification.',
+        isActive: true,
+        order: 1,
+        createdAt: now,
+      },
+      {
+        id: 'track-2',
+        name: 'Track 2 — LLM + Knowledge Graphs',
+        description:
+          'Starter track exploring structured KG grounding and bidirectional LLM–KG symbiosis for factual reasoning.',
+        isActive: false,
+        order: 2,
+        createdAt: now,
+      },
+      {
+        id: 'track-3',
+        name: 'Track 3 — SimPO & Alignment',
+        description:
+          'Starter track covering Simple Preference Optimization (SimPO) and reference-free alignment objectives for 1B–3B models.',
+        isActive: false,
+        order: 3,
+        createdAt: now,
+      },
+      {
+        id: 'track-4',
+        name: 'Track 4 — Transformer & Attention Core',
+        description:
+          'Starter track analyzing attention noise cancellation, Differential Transformer mechanics, and representation stability.',
+        isActive: false,
+        order: 4,
+        createdAt: now,
+      },
+    ],
+    papers: [
+      {
+        id: 'track1-paper1',
+        trackId: 'track-1',
+        code: 'Paper-1',
+        title: 'FactSelfCheck & Lightweight Hallucination Auditing',
+        status: 'Resurrecting Baseline',
+        targetVenue: 'EMNLP / ACL Findings / Workshop (Target)',
+        paperUrl: 'https://www.arxiv.org/pdf/2503.17229v1',
+        benchmarkName: 'HalluLens',
+        benchmarkUrl: 'https://aclanthology.org/2025.acl-long.1176/',
+        repoUrl: '',
+        colabUrl: 'https://colab.research.google.com/',
+        driveUrl: 'https://drive.google.com/drive/my-drive',
+        githubUrl: '',
+        overleafUrl: 'https://www.overleaf.com/',
+        datasetNotes:
+          'HaluEval-QA-500 (Raw vs Audited) & TruthfulQA deterministic slice. Mod A removes duplicates, malformed prompts, and noisy labels into audited_eval.jsonl. Drive path: /content/drive/MyDrive/McLM_Research/track1/.',
+        methodologyNotes:
+          'Step 1: Resurrect FactSelfCheck using Qwen/Qwen2.5-1.5B-Instruct (4-bit NF4 on Colab T4) with 1 greedy + 3 stochastic (temp=0.7) generations, atomic (subject, relation, object) triple decomposition, and MiniLM-L6-v2 + NLI entailment scoring.\nStep 2 (Mod B): Extract token-level predictive entropy & top-2 logit margin during greedy decoding and fuse with triple-consistency + DeBERTa-v3-small via 5-fold CV logistic verifier across seeds [42, 101, 2026].',
+        links: [
+          {
+            id: 'link-hallulens',
+            label: 'HalluLens Benchmark (ACL 2025)',
+            url: 'https://aclanthology.org/2025.acl-long.1176/',
+          },
+          {
+            id: 'link-survey-t1',
+            label: 'Comprehensive Hallucination Survey',
+            url: 'https://arxiv.org/abs/2510.06265',
+          },
+        ],
+        benchmark: {
+          paper_id: 'track1-paper1',
+          dataset: 'HaluEval-QA-500 (Raw vs Audited)',
+          seeds: [42, 101, 2026],
+          runs: [],
+        },
+        updatedAt: now,
+      },
+      {
+        id: 'track2-paper1',
+        trackId: 'track-2',
+        code: 'Paper-1',
+        title: 'Towards LLM-KG Symbiosis',
+        status: 'Literature Review',
+        targetVenue: '',
+        paperUrl: 'https://arxiv.org/html/2612.01543v1',
+        benchmarkName: '',
+        benchmarkUrl: '',
+        repoUrl: '',
+        colabUrl: '',
+        driveUrl: '',
+        githubUrl: '',
+        overleafUrl: '',
+        datasetNotes: '',
+        methodologyNotes: '',
+        links: [],
+        benchmark: {
+          paper_id: 'track2-paper1',
+          dataset: '',
+          seeds: [],
+          runs: [],
+        },
+        updatedAt: now,
+      },
+      {
+        id: 'track3-paper1',
+        trackId: 'track-3',
+        code: 'Paper-1',
+        title: 'SimPO: Simple Preference Optimization with a Reference-Free Reward',
+        status: 'Literature Review',
+        targetVenue: '',
+        paperUrl: 'https://arxiv.org/abs/2405.14734',
+        benchmarkName: '',
+        benchmarkUrl: '',
+        repoUrl: 'https://github.com/princeton-nlp/SimPO',
+        colabUrl: '',
+        driveUrl: '',
+        githubUrl: 'https://github.com/princeton-nlp/SimPO',
+        overleafUrl: '',
+        datasetNotes: '',
+        methodologyNotes: '',
+        links: [
+          {
+            id: 'link-simpo-repo',
+            label: 'Official SimPO GitHub',
+            url: 'https://github.com/princeton-nlp/SimPO',
+          },
+        ],
+        benchmark: {
+          paper_id: 'track3-paper1',
+          dataset: '',
+          seeds: [],
+          runs: [],
+        },
+        updatedAt: now,
+      },
+      {
+        id: 'track4-paper1',
+        trackId: 'track-4',
+        code: 'Paper-1',
+        title: 'Differential Transformer',
+        status: 'Literature Review',
+        targetVenue: '',
+        paperUrl: 'https://arxiv.org/abs/2410.05258',
+        benchmarkName: '',
+        benchmarkUrl: '',
+        repoUrl: '',
+        colabUrl: '',
+        driveUrl: '',
+        githubUrl: '',
+        overleafUrl: '',
+        datasetNotes: '',
+        methodologyNotes: '',
+        links: [],
+        benchmark: {
+          paper_id: 'track4-paper1',
+          dataset: '',
+          seeds: [],
+          runs: [],
+        },
+        updatedAt: now,
+      },
+    ],
+    surveys: [
+      {
+        id: 'survey-1',
+        trackId: 'track-1',
+        title: 'Large Language Models Hallucination: A Comprehensive Survey',
+        url: 'https://arxiv.org/abs/2510.06265',
+        status: 'Reading',
+        zoteroKey: 'hallucination-survey-2025',
+        takeaways:
+          'Taxonomy of intrinsic vs. extrinsic hallucinations, fact-level decomposition methods (FactScore / FactSelfCheck), and lightweight uncertainty signals.',
+        updatedAt: now,
+      },
+      {
+        id: 'survey-2',
+        trackId: 'track-2',
+        title: 'Unifying Large Language Models and Knowledge Graphs Survey',
+        url: 'https://arxiv.org/html/2411.14258v1',
+        status: 'To Read',
+        zoteroKey: 'llm-kg-survey-2024',
+        takeaways: 'Starter survey covering KG-enhanced LLMs and LLM-augmented KG construction.',
+        updatedAt: now,
+      },
+      {
+        id: 'survey-3',
+        trackId: 'track-3',
+        title: 'Preference Alignment & Post-Training Survey (SimPO Track)',
+        url: 'https://arxiv.org/html/2410.15595v4',
+        status: 'To Read',
+        zoteroKey: 'alignment-survey-2024',
+        takeaways: 'Reference-free vs. KL-constrained preference optimization comparison.',
+        updatedAt: now,
+      },
+      {
+        id: 'survey-4',
+        trackId: 'track-4',
+        title: 'Modern Transformer & Attention Core Survey',
+        url: 'https://arxiv.org/html/2607.08057v1',
+        status: 'To Read',
+        zoteroKey: 'transformer-core-survey',
+        takeaways: 'Differential attention mechanisms, noise cancellation, and long-context efficiency.',
+        updatedAt: now,
+      },
+    ],
+    journalEntries: [
+      {
+        id: 'journal-1',
+        title: 'Track 1 Colab Setup & Local MacBook M5 Constraints',
+        timestamp: now,
+        notes:
+          'Configured **Project McLM** zero-backend workspace with IndexedDB + SQLite (`sql.js`) backup.\n\n- Local MacBook Air M5 (24 GB, <50 GB free disk): reserved strictly for code edits & `--dry_run` (32 samples).\n- Full 500-sample multi-seed experiments (`Qwen/Qwen2.5-1.5B-Instruct` 4-bit NF4) run on **Google Colab T4** saving checkpoints under `/content/drive/MyDrive/McLM_Research/track1/`.',
+        tags: [],
+        images: [],
+        audioNotes: [],
+        links: [
+          {
+            id: 'j-link-1',
+            label: 'FactSelfCheck PDF',
+            url: 'https://www.arxiv.org/pdf/2503.17229v1',
+          },
+        ],
+        updatedAt: now,
+      },
+    ],
+  };
+}

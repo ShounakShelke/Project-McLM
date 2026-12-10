@@ -1,0 +1,14 @@
+# Node / Web
+web/node_modules/
+web/dist/
+web/.vercel/
+
+# Python / Track 1
+track1-colab/.venv/
+track1-colab/outputs/
+**/__pycache__/
+*.py[cod]
+
+# OS
+.DS_Store
+.env*
