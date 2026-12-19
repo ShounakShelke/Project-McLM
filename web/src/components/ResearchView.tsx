@@ -126,8 +126,16 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   }, [tracks]);
 
   const filteredPapers = useMemo(() => {
-    if (selectedTrackId === 'all') return papers;
-    return papers.filter((p) => p.trackId === selectedTrackId);
+    const list =
+      selectedTrackId === 'all'
+        ? [...papers]
+        : papers.filter((p) => p.trackId === selectedTrackId);
+    return list.sort((a, b) =>
+      (a.code || a.title || '').localeCompare(b.code || b.title || '', undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
   }, [papers, selectedTrackId]);
 
   const filteredSurveys = useMemo(() => {
