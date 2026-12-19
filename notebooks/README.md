@@ -16,3 +16,5 @@ Lightweight, runnable CPU/Colab verification notebooks mapped 1:1 to the **Core 
 | DL-10 | DL-10: Attention Is All You Need — Transformer (2017) | [10_transformer_2017.ipynb](./10_transformer_2017.ipynb) |
 | DL-11 | DL-11: BERT — Bidirectional MLM Encoder (2018) | [11_bert_2018.ipynb](./11_bert_2018.ipynb) |
 | DL-12 | DL-12: GPT-3 — Causal Decoder-Only Transformer (2020) | [12_gpt3_2020.ipynb](./12_gpt3_2020.ipynb) |
+| Track 2 | Towards LLM-KG Symbiosis | [13_llm_kg_symbiosis.ipynb](./13_llm_kg_symbiosis.ipynb) |
+| Track 4 | Differential Transformer (2024) | [14_differential_transformer.ipynb](./14_differential_transformer.ipynb) |
