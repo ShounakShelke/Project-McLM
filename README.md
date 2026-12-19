@@ -115,7 +115,11 @@ CREATE TABLE journal_entries (
 Project McLM/
 ├── .gitignore
 ├── README.md                            # Project Idea, Architecture & Demo Guide
+├── assets/
+│   └── mclm-demo.webm                   # Full walkthrough demo video (theme-adaptive captions)
 ├── demo.md                              # Focused local walkthrough checklist
+├── notebooks/                           # Core DL (12 foundational paper testing notebooks)
+│   └── README.md                        # Index mapping DL-01..DL-12 notebooks to GitHub/Colab
 ├── paper-orchestra-demo/                # Sample PaperOrchestra raw-materials bundle
 │   └── raw_materials/
 │       └── idea.md                      # Track 1 Paper-1 demo export for LaTeX drafting
@@ -210,6 +214,7 @@ Open `http://localhost:5173`.
 1. Switch between **General Light** and **Studio Dark** in the navbar (notice the square-block notebook grid adapts to both themes).
 2. In **Research Mode → Tracks & Papers**, inspect Tracks 1–4:
    - **Track 1 — LLM Hallucinations (Active)** → open **Paper-1 (`FactSelfCheck & Lightweight Hallucination Auditing`)**.
+   - **Core DL** (Track 3) → 12 foundational papers (`DL-01`–`DL-12`: Backpropagation → AlexNet → Dropout → Adam → BatchNorm → ResNet → Word2Vec → Seq2Seq → Bahdanau Attention → Attention Is All You Need → BERT → GPT-3), each linked directly to its runnable testing notebook in [`notebooks/`](./notebooks/README.md).
    - Click **Edit Redirect URLs** to paste your live Google Colab notebook URL & Google Drive folder URL, then click **Save Changes**.
 3. Switch to the **Literature Surveys Hub** sub-tab to search across all tracks, filter by status (`To Read | Reading | Summarized`), and edit Zotero keys or takeaways.
 

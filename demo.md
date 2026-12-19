@@ -2,6 +2,8 @@
 
 This guide walks through running **Project McLM (`web/`)** and the **Track 1 pipeline (`track1-colab/`)** locally on your MacBook Air M5, then bridging them together.
 
+> **Walkthrough Video:** See [`assets/mclm-demo.webm`](./assets/mclm-demo.webm) for a recorded end-to-end demo of the application.
+
 ---
 
 ## 1. Start Project McLM (`web/`)
