@@ -183,6 +183,11 @@ export const App: React.FC = () => {
     const root = document.documentElement;
     if (theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0B0F17' : '#FFFFFF');
+    }
   }, [theme]);
 
   const isAdmin = sessionRole === 'shounak';
@@ -407,7 +412,7 @@ export const App: React.FC = () => {
         onSignOut={handleSignOut}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 space-y-4">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-6 space-y-4">
         {isAdmin && legacyData && (
           <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
             <span>

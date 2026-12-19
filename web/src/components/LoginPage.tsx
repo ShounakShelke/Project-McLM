@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../storage/supabaseClient';
 import type { SessionRole, ThemeMode } from '../types';
+import { InstallAppButton } from './InstallAppButton';
 import { McLMLogo } from './McLMLogo';
 
 interface LoginPageProps {
@@ -85,11 +86,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         <div className="inline-flex items-center gap-2 rounded-full border border-borderc bg-surface/90 px-3 py-1 font-mono text-[11px] font-medium text-muted shadow-xs">
           MachLearningModel-v1.0.1
         </div>
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface/90 px-3 py-1.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary"
-        >
+        <div className="flex items-center gap-2">
+          <InstallAppButton />
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface/90 px-3 py-1.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary"
+          >
           {theme === 'light' ? (
             <>
               <Moon className="h-3.5 w-3.5 text-primary" />
@@ -101,7 +104,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <span>Studio Dark</span>
             </>
           )}
-        </button>
+          </button>
+        </div>
       </div>
 
       {/* Main Centered Profile Gate */}

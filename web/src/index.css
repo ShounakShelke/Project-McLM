@@ -47,6 +47,11 @@ html.dark {
 }
 
 @layer base {
+  html {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
@@ -56,7 +61,13 @@ html.dark {
       linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
     background-size: 26px 26px;
     min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+  }
+
+  button, a {
+    touch-action: manipulation;
   }
 
   h1, h2, h3, .font-heading {
