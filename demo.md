@@ -52,3 +52,26 @@ Open the local URL printed by Vite (typically `http://localhost:5173`).
 2. Scroll to **Comparison & Benchmark Dashboard** and click **Import `benchmark_results.json`**.
 3. Select your downloaded `benchmark_results.json` (or `track1-colab/benchmark_results.json` for an immediate preview).
 4. Verify the Recharts grouped bar chart, Colab run metadata (Dataset, Seeds, Model, Verifier, Hardware, Audit counts), and Baseline vs. Modified metrics table populate automatically.
+
+---
+
+## 4. Draft a Research Paper with PaperOrchestra (Demo)
+
+Project McLM includes a zero-backend **Export PaperOrchestra** button in every paper's detail view, plus a ready-to-use sample bundle in `paper-orchestra-demo/raw_materials/idea.md`.
+
+### Option A — Export directly from the UI
+1. Open **Research Mode → Track 1 → Paper-1**.
+2. Click **Export PaperOrchestra** in the top action bar.
+3. This downloads `paper-1-paper-orchestra-materials.md` with your metadata, **Dataset & Auditing Notes**, **Methodology & Idea Notes**, imported `benchmark_results.json`, and the exact CLI command.
+4. Save it into a folder (e.g. `raw_materials/idea.md`) and run `paper_writing_cli.py` from your `paper-orchestra` checkout.
+
+### Option B — Try the included Track 1 demo bundle
+From your cloned `paper-orchestra` repository (with Python 3.11 + `.env` API keys configured):
+```bash
+python paper_writing_cli.py \
+  --raw_materials_dir "/Users/shounak17/Documents/Projects/Project McLM/paper-orchestra-demo/raw_materials" \
+  --latex_template_dir templates/cvpr2025 \
+  --output_dir ./outputs/track1-paper1 \
+  --use_plotting true
+```
+Upload the generated LaTeX manuscript, figures, and BibTeX to **Overleaf**, then paste the Overleaf URL back into **Paper-1 → Edit Redirect URLs** in Project McLM.

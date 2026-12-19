@@ -116,6 +116,9 @@ Project McLM/
 ├── .gitignore
 ├── README.md                            # Project Idea, Architecture & Demo Guide
 ├── demo.md                              # Focused local walkthrough checklist
+├── paper-orchestra-demo/                # Sample PaperOrchestra raw-materials bundle
+│   └── raw_materials/
+│       └── idea.md                      # Track 1 Paper-1 demo export for LaTeX drafting
 ├── run.sh                               # Web dev & build runner (web | build)
 ├── web/                                 # Zero-Backend React + TS + Vite Portal
 │   ├── public/
@@ -228,6 +231,19 @@ Now return to **Paper-1** in Project McLM:
    - Click **Record Audio** to capture a voice memo via `MediaRecorder` and play it back inline.
 3. Click **Backup** in the navbar:
    - Click **Export .json** and **Export .sqlite** (inspectable locally via `sqlite3 ~/Downloads/mclm-backup-*.sqlite ".tables"` showing `research_records` and `journal_entries`).
+
+### Step F: Export to PaperOrchestra for LaTeX Manuscript Drafting
+1. Open any paper (e.g. **Track 1 → Paper-1**) and click **Export PaperOrchestra** in the top action bar.
+2. Save the downloaded `*-paper-orchestra-materials.md` into a `raw_materials/` folder (or use the pre-built demo at `paper-orchestra-demo/raw_materials/idea.md`).
+3. From your local [PaperOrchestra](https://github.com/google-research/paper-orchestra) checkout (Python 3.11 + `.env` with `GEMINI_API_KEY` or `OPENAI_API_KEY` and `SEMANTIC_SCHOLAR_API_KEY`), run:
+   ```bash
+   python paper_writing_cli.py \
+     --raw_materials_dir "/Users/shounak17/Documents/Projects/Project McLM/paper-orchestra-demo/raw_materials" \
+     --latex_template_dir templates/cvpr2025 \
+     --output_dir ./outputs/track1-paper1 \
+     --use_plotting true
+   ```
+4. Upload the generated LaTeX draft and BibTeX to **Overleaf**, then link it back in **Paper-1 → Edit Redirect URLs**.
 
 ---
 

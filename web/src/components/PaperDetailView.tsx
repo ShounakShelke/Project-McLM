@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Code2,
+  Download,
   ExternalLink as ExternalLinkIcon,
   FileText,
   FolderGit2,
@@ -209,6 +210,53 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
     },
   ];
 
+  const handleExportPaperOrchestra = () => {
+    const trackName = tracks.find((t) => t.id === draft.trackId)?.name || 'Unassigned Track';
+    const slug = (draft.code || draft.id || 'paper').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const sections = [
+      `# ${draft.title || 'Untitled Paper'}`,
+      '',
+      `- **Paper Code:** ${draft.code || 'N/A'}`,
+      `- **Track:** ${trackName}`,
+      `- **Status:** ${draft.status}`,
+      `- **Target Venue:** ${draft.targetVenue || 'TBD'}`,
+      `- **Paper / arXiv URL:** ${draft.paperUrl || 'N/A'}`,
+      `- **Benchmark:** ${draft.benchmarkName || 'N/A'} (${draft.benchmarkUrl || 'N/A'})`,
+      '',
+      '## Dataset & Auditing Notes',
+      draft.datasetNotes?.trim() || '_No dataset notes recorded yet._',
+      '',
+      '## Methodology & Idea Notes',
+      draft.methodologyNotes?.trim() || '_No methodology notes recorded yet._',
+      '',
+      '## Experimental Log (`benchmark_results.json`)',
+      '```json',
+      JSON.stringify(draft.benchmark, null, 2),
+      '```',
+      '',
+      '## Run with PaperOrchestra',
+      'Save this file into a folder (e.g. `raw_materials/idea.md`), then run:',
+      '```bash',
+      `python paper_writing_cli.py \\`,
+      `  --raw_materials_dir ./raw_materials \\`,
+      `  --latex_template_dir templates/cvpr2025 \\`,
+      `  --output_dir ./outputs/${slug} \\`,
+      `  --use_plotting true`,
+      '```',
+      '',
+    ].join('\n');
+
+    const blob = new Blob([sections], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}-paper-orchestra-materials.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5">
       {/* Top Action Bar */}
@@ -226,6 +274,15 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
           <span className="font-mono text-[11px] text-muted">
             Updated {formatDateTime(draft.updatedAt)}
           </span>
+          <button
+            type="button"
+            onClick={handleExportPaperOrchestra}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary"
+            title="Download Markdown + benchmark JSON bundle for PaperOrchestra"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export PaperOrchestra
+          </button>
           {!readOnly && (
             <>
               <button
