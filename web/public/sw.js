@@ -1,4 +1,4 @@
-const CACHE_NAME = 'project-mclm-v2';
+const CACHE_NAME = 'project-mclm-v3';
 
 function scopeUrl(path) {
   return new URL(path, self.registration.scope).href;
