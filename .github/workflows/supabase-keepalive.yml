@@ -1,0 +1,29 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Runs at 00:00 UTC every 5 days (days 1, 6, 11, 16, 21, 26, 31)
+    # Prevents free-tier Supabase project from pausing after 7 days of inactivity.
+    - cron: '0 0 */5 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase project
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://abjdtglcvqkabtgggcyx.supabase.co' }}
+          SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_TNL_EGh1IMWtEeAj1NdO7w_Wh4J961m' }}
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            "${SUPABASE_URL}/rest/v1/")
+          echo "Supabase health ping HTTP status: ${status}"
+          if [ "${status}" -ge 200 ] && [ "${status}" -lt 500 ]; then
+            echo "Keep-alive ping succeeded."
+          else
+            echo "Keep-alive ping failed with status ${status}."
+            exit 1
+          fi
