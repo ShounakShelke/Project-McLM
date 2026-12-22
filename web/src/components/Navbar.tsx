@@ -2,8 +2,10 @@ import React from 'react';
 import {
   BookOpen,
   Database,
+  FileCode2,
   FlaskConical,
   Heart,
+  Library,
   LogOut,
   Moon,
   RefreshCw,
@@ -13,7 +15,6 @@ import {
 } from 'lucide-react';
 import type { AppMode, SessionRole, ThemeMode } from '../types';
 import { formatDateTime } from '../utils/helpers';
-import { InstallAppButton } from './InstallAppButton';
 import { McLMLogo } from './McLMLogo';
 
 interface NavbarProps {
@@ -28,6 +29,13 @@ interface NavbarProps {
   onOpenBackup: () => void;
   onSignOut: () => void;
 }
+
+const NAV_ITEMS: Array<{ mode: AppMode; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
+  { mode: 'research', label: 'Research', shortLabel: 'Research', icon: FlaskConical },
+  { mode: 'studio', label: 'Overleaf Studio', shortLabel: 'Studio', icon: FileCode2 },
+  { mode: 'library', label: 'Library', shortLabel: 'Library', icon: Library },
+  { mode: 'journal', label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
+];
 
 export const Navbar: React.FC<NavbarProps> = ({
   mode,
@@ -56,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Project McLM
                 </span>
                 <span className="hidden lg:inline-flex items-center rounded-full border border-borderc bg-surface-alt px-2 py-0.5 font-mono text-[10px] font-medium text-muted">
-                  MachLearningModel-v1.0.1
+                  v2.0
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:px-2 ${
@@ -86,41 +94,30 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Desktop Dual-Mode Pill Switcher */}
+          {/* Desktop 4-Mode Pill Switcher */}
           <nav
             aria-label="Workspace Mode"
             className="hidden sm:flex items-center rounded-full border border-borderc bg-surface-alt p-1"
           >
-            <button
-              type="button"
-              onClick={() => onModeChange('research')}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                mode === 'research'
-                  ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-              <span>Research Mode</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange('journal')}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                mode === 'journal'
-                  ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Journal Mode</span>
-            </button>
+            {NAV_ITEMS.map(({ mode: itemMode, label, icon: Icon }) => (
+              <button
+                key={itemMode}
+                type="button"
+                onClick={() => onModeChange(itemMode)}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                  mode === itemMode
+                    ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{label}</span>
+              </button>
+            ))}
           </nav>
 
-          {/* Actions: Install + Sync + Backup + Sign Out + Theme */}
+          {/* Actions: Sync + Backup + Theme + Sign Out (InstallAppButton removed per v2.0 spec) */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <InstallAppButton />
-
             <button
               type="button"
               disabled={syncing}
@@ -164,12 +161,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               {theme === 'light' ? (
                 <>
                   <Moon className="h-3.5 w-3.5 text-primary" />
-                  <span className="hidden md:inline">General Light</span>
+                  <span className="hidden md:inline">Light</span>
                 </>
               ) : (
                 <>
                   <Sun className="h-3.5 w-3.5 text-primary" />
-                  <span className="hidden md:inline">Studio Dark</span>
+                  <span className="hidden md:inline">Dark</span>
                 </>
               )}
             </button>
@@ -188,43 +185,25 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Mobile Bottom Navigation Bar (one-thumb tracking) */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Navigation"
         className="sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-borderc bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
       >
-        <div className="grid grid-cols-3 h-14">
-          <button
-            type="button"
-            onClick={() => onModeChange('research')}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
-              mode === 'research' ? 'text-primary' : 'text-muted'
-            }`}
-          >
-            <FlaskConical className={`h-4 w-4 ${mode === 'research' ? 'text-primary' : ''}`} />
-            <span>Research</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onModeChange('journal')}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
-              mode === 'journal' ? 'text-primary' : 'text-muted'
-            }`}
-          >
-            <BookOpen className={`h-4 w-4 ${mode === 'journal' ? 'text-primary' : ''}`} />
-            <span>Journal</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={onSync}
-            className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted transition-colors active:text-primary disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-primary' : ''}`} />
-            <span>{syncing ? 'Syncing' : 'Sync'}</span>
-          </button>
+        <div className="grid grid-cols-4 h-14">
+          {NAV_ITEMS.map(({ mode: itemMode, shortLabel, icon: Icon }) => (
+            <button
+              key={itemMode}
+              type="button"
+              onClick={() => onModeChange(itemMode)}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                mode === itemMode ? 'text-primary' : 'text-muted'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{shortLabel}</span>
+            </button>
+          ))}
         </div>
       </nav>
     </>

@@ -1,0 +1,105 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue, citecolor=blue}
+
+\title{\textbf{Literature Survey: Fact-Level Hallucination Detection, Uncertainty Estimation, and Knowledge-Grounded Verification in Large Language Models}}
+\author{Shounak Shelke \\ \small Project McLM (Track 1 -- Paper-1) \quad $\cdot$ \quad Target Venue: EMNLP / ACL Findings}
+\date{December 22, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Reliable deployment of Large Language Models (LLMs) in fact-critical domains is constrained by hallucinations---fluent yet unsupported or factually inaccurate generations. This literature survey synthesizes 32 primary research papers and 5 comprehensive surveys (2022--2026) spanning self-consistency and fact-level decomposition, grey- and white-box uncertainty estimation, lightweight NLI and knowledge-graph (KG) grounded verification, and modern hallucination benchmarks. We analyze compute--accuracy trade-offs, expose benchmark length-shortcut and triple-decomposition failure modes, and identify concrete research gaps motivating a lightweight hybrid verifier integrating greedy token-level uncertainty with fact-level NLI/KG grounding for quantized open-weight LLMs.
+\end{abstract}
+
+\section{Introduction and Hallucination Taxonomy}
+Theoretical analyses show that hallucination is an inherent limitation of computable LLMs rather than a temporary pre-training defect~\cite{xu2024inevitable}. Consequently, runtime detection and fact-level verification are indispensable. Contemporary surveys organize hallucinations along two orthogonal axes: (i)~\textbf{Intrinsic vs.\ Extrinsic}~\cite{bang2025hallulens,alansari2025survey}, distinguishing contradictions against provided source context from unsupported fabrications beyond input/training knowledge, and (ii)~\textbf{Factuality vs.\ Faithfulness}~\cite{huang2025survey,zhang2025sirens}, separating factual contradictions from instruction or logical inconsistencies. Notably, \textsc{HalluLens}~\cite{bang2025hallulens} formally disentangles hallucination from external-oracle factuality and introduces dynamic test generation to mitigate contamination.
+
+\section{Comparative Analysis of Detection Paradigms}
+
+\subsection{Self-Consistency and Fact-Level Decomposition}
+Sampling-based black-box detectors such as \textsc{SelfCheckGPT}~\cite{manakul2023selfcheckgpt} measure sentence-level disagreement across $K$ stochastic responses, but suffer from high sampling latency and coarse granularity. Atomic claim frameworks---\textsc{FActScore}~\cite{min2023factscore}, \textsc{SAFE}~\cite{wei2024safe}, and \textsc{VeriScore}~\cite{song2024veriscore}---decompose long-form outputs into atomic claims verified against Wikipedia or web search, while \textsc{VeriFastScore}~\cite{rajendhran2025verifastscore} distills verification into a single pass.
+
+\textsc{FactSelfCheck}~\cite{sawczyn2025factselfcheck} introduces fine-grained black-box detection by decomposing text into $(h, r, t)$ knowledge-graph triples and checking consistency across samples without external search, yielding a $+35\%$ gain in factual correction over baseline versus $+8\%$ for sentence-level SelfCheckGPT. Similarly, \textsc{RefChecker}~\cite{hu2024refchecker} verifies extracted triplets against references. However, decomposition quality directly bounds accuracy~\cite{wanner2024decompscore}: our empirical audit on \textsc{HaluEval-QA-500} shows heuristic triple splitters collapse on short truthful spans ($<3$ words), inverting baseline AUROC to $0.3905$.
+
+\subsection{Uncertainty Estimation and Internal States}
+Uncertainty quantification (UQ) leverages model confidence directly~\cite{shorinwa2024uq}. \textsc{Semantic Entropy}~\cite{farquhar2024semantic} clusters sampled responses via bidirectional NLI equivalence prior to entropy computation, and \textsc{Kernel Language Entropy}~\cite{nikitin2024kle} extends this with Von Neumann entropy over semantic kernels. \textsc{SAR}~\cite{duan2024sar} weights token-level entropy by semantic relevance. To avoid multi-sampling overhead, white-box detectors such as \textsc{Semantic Entropy Probes}~\cite{kossen2024sep}, \textsc{INSIDE}~\cite{chen2024inside}, and Sparse Autoencoder monitors (\textsc{RAGLens}~\cite{raglens2025}, \textsc{HalluSAE}~\cite{hallusae2026}) probe internal activations. Yet recent 4-bit NF4 comparative evaluations~\cite{nf4bench2026} reveal that pure self-consistency and EigenScore struggle under paired-label QA protocols, supporting complementary token-to-semantic fusion~\cite{tokentosemantics2026}.
+
+\subsection{Lightweight NLI and Knowledge-Graph Grounding}
+For grounded generation, compact cross-encoders deliver strong accuracy--cost trade-offs: \textsc{SummaC}~\cite{laban2022summac} applies sentence-pair NLI matrices, \textsc{AlignScore}~\cite{zha2023alignscore} trains a unified 355M alignment function, and \textsc{MiniCheck}~\cite{tang2024minicheck} reaches GPT-4-level verification at $400\times$ lower cost using 770M-parameter models. \textsc{GraphEval}~\cite{sansford2024grapheval} and \textsc{KG-Guard}~\cite{kgguard2026} combine triple extraction with NLI/KG verification, while \textsc{VerifyRAG}~\cite{verifyrag2026} fuses MiniLM embeddings with \texttt{nli-deberta-v3-small} within $2.8$\,GB VRAM. However, these grounded verifiers largely omit generator-side token uncertainty (greedy predictive entropy and top-2 logit margin).
+
+\subsection{Benchmarks and Evaluation Validity}
+While \textsc{TruthfulQA}~\cite{lin2022truthfulqa}, \textsc{HaluEval}~\cite{li2023halueval}, and \textsc{FELM}~\cite{chen2023felm} established early evaluation standards, synthetic QA benchmarks exhibit pronounced length shortcuts (e.g., $2.25$ vs.\ $11.29$ mean words in \textsc{HaluEval-QA-500}). Newer corpora---\textsc{RAGTruth}~\cite{niu2024ragtruth} (18K natural RAG responses), \textsc{HalluLens}~\cite{bang2025hallulens} (dynamic intrinsic/extrinsic tasks), and \textsc{KGHaluBench}~\cite{kghalubench2026} (Wikidata-driven dynamic probing)---enable shortcut-resistant evaluation.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Comparative summary of representative hallucination detection paradigms.}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Method} & \textbf{Granularity} & \textbf{Access} & \textbf{Ext.\ KB} & \textbf{Latency} & \textbf{Primary Limitation} \\
+\midrule
+SelfCheckGPT~\cite{manakul2023selfcheckgpt} & Sentence & Black-box & No & High & Coarse; fails on confident errors \\
+FactSelfCheck~\cite{sawczyn2025factselfcheck} & Triple $(h,r,t)$ & Black-box & No & Med-High & Short-span decomposition collapse \\
+FActScore / SAFE~\cite{min2023factscore,wei2024safe} & Atomic Claim & Black-box & Wiki/Web & Very High & Heavy API/search cost \\
+Semantic Entropy~\cite{farquhar2024semantic} & Response & Grey/Black & No & High & Pairwise NLI + multi-sampling cost \\
+INSIDE / SEPs~\cite{chen2024inside,kossen2024sep} & Hidden State & White-box & No & Low--High & Model-specific; OOD shift \\
+MiniCheck / AlignScore~\cite{tang2024minicheck,zha2023alignscore} & Sentence & Black-box & Context & Very Low & Ignores generator uncertainty \\
+GraphEval~\cite{sansford2024grapheval} & KG Triple & Black-box & Context & Medium & No token-level logit fusion \\
+\textbf{Proposed Paper-1} & \textbf{Verbalized Triple} & \textbf{Grey-box} & \textbf{Context/KG} & \textbf{Low} & \textbf{Cross-dataset validation ongoing} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Identified Research Gaps}
+\begin{enumerate}
+    \item \textbf{Lack of Low-Latency Uncertainty + Fact-Level Grounding Fusion:} Token entropy and top-2 logit margin are available at near-zero cost during greedy decoding, yet remain decoupled from triple-level NLI/KG verification.
+    \item \textbf{Decomposition Collapse and Length-Shortcut Vulnerability:} Short factual spans break naive triple splitters, while supervised verifiers can silently invert broken features to exploit length bias unless verbalization and cross-dataset zero-shot testing are enforced.
+    \item \textbf{Quantized Small-LLM Coverage (1.5B--8B, 4-bit NF4):} Systematic multi-seed evaluation with paired bootstrap testing on consumer-hardware 4-bit SLMs remains scarce.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+\small
+\bibitem{alansari2025survey} A.~Alansari and H.~Luqman. Large Language Models Hallucination: A Comprehensive Survey. \emph{arXiv:2510.06265}, 2025.
+\bibitem{bang2025hallulens} Y.~Bang et al. HalluLens: LLM Hallucination Benchmark. \emph{ACL}, 2025.
+\bibitem{chen2024inside} C.~Chen et al. INSIDE: LLMs' Internal States Retain the Power of Hallucination Detection. \emph{ICLR}, 2024.
+\bibitem{chen2023felm} S.~Chen et al. FELM: Benchmarking Factuality Evaluation of Large Language Models. \emph{NeurIPS}, 2023.
+\bibitem{duan2024sar} J.~Duan et al. Shifting Attention to Relevance: Towards the Uncertainty Estimation of LLMs. \emph{ACL}, 2024.
+\bibitem{farquhar2024semantic} S.~Farquhar et al. Detecting hallucinations in large language models using semantic entropy. \emph{Nature}, 630:625--630, 2024.
+\bibitem{hu2024refchecker} X.~Hu et al. RefChecker: Reference-based Fine-grained Hallucination Checker and Benchmark for LLMs. \emph{arXiv:2405.14486}, 2024.
+\bibitem{huang2025survey} L.~Huang et al. A Survey on Hallucination in Large Language Models. \emph{ACM TOIS}, 43(2), 2025.
+\bibitem{kossen2024sep} J.~Kossen et al. Semantic Entropy Probes: Robust and Cheap Hallucination Detection in LLMs. \emph{arXiv:2406.15927}, 2024.
+\bibitem{laban2022summac} P.~Laban et al. SummaC: Re-Visiting NLI-based Models for Inconsistency Detection in Summarization. \emph{TACL}, 10, 2022.
+\bibitem{li2023halueval} J.~Li et al. HaluEval: A Large-Scale Hallucination Evaluation Benchmark for LLMs. \emph{EMNLP}, 2023.
+\bibitem{lin2022truthfulqa} S.~Lin, J.~Hilton, and O.~Evans. TruthfulQA: Measuring How Models Mimic Human Falsehoods. \emph{ACL}, 2022.
+\bibitem{manakul2023selfcheckgpt} P.~Manakul et al. SelfCheckGPT: Zero-Resource Black-Box Hallucination Detection for Generative LLMs. \emph{EMNLP}, 2023.
+\bibitem{min2023factscore} S.~Min et al. FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. \emph{EMNLP}, 2023.
+\bibitem{nikitin2024kle} A.~Nikitin et al. Kernel Language Entropy: Fine-grained Uncertainty Quantification for LLMs. \emph{NeurIPS}, 2024.
+\bibitem{niu2024ragtruth} C.~Niu et al. RAGTruth: A Hallucination Corpus for Developing Trustworthy Retrieval-Augmented Language Models. \emph{ACL}, 2024.
+\bibitem{rajendhran2025verifastscore} V.~Rajendhran et al. VeriFastScore: Speeding up Long-Form Factuality Evaluation. \emph{arXiv:2505.16973}, 2025.
+\bibitem{sansford2024grapheval} H.~Sansford et al. GraphEval: A Knowledge-Graph Based LLM Hallucination Evaluation Framework. \emph{KDD KiL}, 2024.
+\bibitem{sawczyn2025factselfcheck} A.~Sawczyn et al. FactSelfCheck: Fact-Level Black-Box Hallucination Detection for LLMs. \emph{arXiv:2503.17229}, 2025.
+\bibitem{shorinwa2024uq} O.~Shorinwa et al. A Survey on Uncertainty Quantification of Large Language Models. \emph{arXiv:2412.05563}, 2024.
+\bibitem{song2024veriscore} Y.~Song et al. VeriScore: Evaluating the Factuality of Verifiable Claims in Long-Form Text. \emph{EMNLP Findings}, 2024.
+\bibitem{tang2024minicheck} L.~Tang, P.~Laban, and G.~Durrett. MiniCheck: Efficient Fact-Checking of LLMs on Grounding Documents. \emph{EMNLP}, 2024.
+\bibitem{wanner2024decompscore} M.~Wanner et al. A Closer Look at Claim Decomposition. \emph{arXiv:2404.02090}, 2024.
+\bibitem{wei2024safe} J.~Wei et al. Long-form Factuality in Large Language Models (SAFE). \emph{NeurIPS}, 2024.
+\bibitem{xu2024inevitable} Z.~Xu, S.~Jain, and M.~Kankanhalli. Hallucination is Inevitable: An Innate Limitation of LLMs. \emph{arXiv:2401.11817}, 2024.
+\bibitem{zha2023alignscore} Y.~Zha et al. AlignScore: Evaluating Factual Consistency with a Unified Alignment Function. \emph{ACL}, 2023.
+\bibitem{zhang2025sirens} Y.~Zhang et al. Siren's Song in the AI Ocean: A Survey on Hallucination in LLMs. \emph{Computational Linguistics}, 51(4), 2025.
+\bibitem{raglens2025} RAGLens: Toward Faithful Retrieval-Augmented Generation with Sparse Autoencoders. \emph{arXiv:2512.08892}, 2025.
+\bibitem{hallusae2026} HalluSAE: Detecting Hallucinations in LLMs via Sparse Auto-Encoders. \emph{arXiv:2604.16430}, 2026.
+\bibitem{nf4bench2026} Head-to-Head Evaluation of Hallucination Detection on 4-Bit Quantized LLMs. \emph{arXiv:2606.02628}, 2026.
+\bibitem{tokentosemantics2026} From Tokens to Semantics: Leveraging Complementary Signals for Hallucination Detection. \emph{arXiv:2609.02679}, 2026.
+\bibitem{kgguard2026} KG-Guard: Graph-Based Hallucination Detection for Knowledge Graphs. \emph{arXiv:2606.00328}, 2026.
+\bibitem{kghalubench2026} KGHaluBench: A Knowledge Graph-Based Hallucination Benchmark. \emph{arXiv:2602.19643}, 2026.
+\bibitem{verifyrag2026} VerifyRAG: Dual-Layer Hallucination Detection Combining Semantic Consistency and NLI Grounding. \emph{ResearchGate}, 2026.
+\end{thebibliography}
+
+\end{document}

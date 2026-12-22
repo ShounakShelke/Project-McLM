@@ -4,9 +4,12 @@ import type {
   BenchmarkSuite,
   ExternalLink,
   JournalEntry,
+  LibraryDocument,
+  LiteratureDraft,
   MediaAttachment,
   Paper,
   PaperStatus,
+  StudioFile,
   Survey,
   SurveyStatus,
   ThemeMode,
@@ -62,6 +65,9 @@ interface JournalRow {
   title: string;
   timestamp: string;
   notes: string;
+  problem?: string | null;
+  solution?: string | null;
+  future_note?: string | null;
   tags: string[] | null;
   images: MediaAttachment[] | null;
   audio_notes: MediaAttachment[] | null;
@@ -171,6 +177,9 @@ function mapJournalFromRow(r: JournalRow): JournalEntry {
     title: r.title ?? '',
     timestamp: r.timestamp ?? '',
     notes: r.notes ?? '',
+    problem: r.problem ?? '',
+    solution: r.solution ?? '',
+    futureNote: r.future_note ?? '',
     tags: Array.isArray(r.tags) ? r.tags : [],
     images: Array.isArray(r.images) ? r.images : [],
     audioNotes: Array.isArray(r.audio_notes) ? r.audio_notes : [],
@@ -185,6 +194,9 @@ function mapJournalToRow(j: JournalEntry): JournalRow {
     title: j.title || '',
     timestamp: j.timestamp || new Date().toISOString(),
     notes: j.notes || '',
+    problem: j.problem || '',
+    solution: j.solution || '',
+    future_note: j.futureNote || '',
     tags: j.tags || [],
     images: j.images || [],
     audio_notes: j.audioNotes || [],
@@ -439,5 +451,260 @@ export function setPreference(key: string, value: ThemeMode | AppMode | string):
     window.localStorage.setItem(`mclm_pref_${key}`, value);
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+// ============================================================================
+// Project McLM v2.0: Literature Drafts & Library Documents
+// Uses Supabase tables (`literature_drafts`, `library_documents`) with
+// graceful automatic localStorage fallback if migration v2 has not been run.
+// ============================================================================
+
+const DRAFTS_LS_KEY = 'mclm_v2_literature_drafts';
+const LIBRARY_LS_KEY = 'mclm_v2_library_documents';
+const PAPER_META_LS_KEY = 'mclm_v2_paper_meta_overlay';
+
+interface DraftRow {
+  id: string;
+  track_id: string;
+  title: string;
+  subtitle: string;
+  author: string;
+  target_venue: string;
+  paper_ids: string[] | null;
+  survey_ids: string[] | null;
+  markdown_content: string;
+  latex_content: string;
+  bibtex_content: string;
+  files: StudioFile[] | null;
+  layout_mode: string;
+  status: string;
+  tags: string[] | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface LibraryDocRow {
+  id: string;
+  track_id: string;
+  filename: string;
+  title: string;
+  category: string;
+  format: string;
+  content: string;
+  tags: string[] | null;
+  summary: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function readLs<T>(key: string): T[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLs<T>(key: string, items: T[]): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function mapDraftFromRow(r: DraftRow): LiteratureDraft {
+  return {
+    id: r.id,
+    trackId: r.track_id || 'track-1',
+    title: r.title || 'Untitled Draft',
+    subtitle: r.subtitle || '',
+    author: r.author || 'Shounak Shelke',
+    targetVenue: r.target_venue || 'EMNLP / ACL Findings',
+    paperIds: Array.isArray(r.paper_ids) ? r.paper_ids : [],
+    surveyIds: Array.isArray(r.survey_ids) ? r.survey_ids : [],
+    markdownContent: r.markdown_content || '',
+    latexContent: r.latex_content || '',
+    bibtexContent: r.bibtex_content || '',
+    files: Array.isArray(r.files) ? r.files : [],
+    layoutMode: r.layout_mode === 'onecolumn' ? 'onecolumn' : 'twocolumn',
+    status: (r.status === 'In Review' || r.status === 'Final' ? r.status : 'Draft'),
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    createdAt: r.created_at || new Date().toISOString(),
+    updatedAt: r.updated_at || new Date().toISOString(),
+  };
+}
+
+function mapDraftToRow(d: LiteratureDraft): DraftRow {
+  return {
+    id: d.id,
+    track_id: d.trackId || 'track-1',
+    title: d.title || 'Untitled Draft',
+    subtitle: d.subtitle || '',
+    author: d.author || 'Shounak Shelke',
+    target_venue: d.targetVenue || 'EMNLP / ACL Findings',
+    paper_ids: d.paperIds || [],
+    survey_ids: d.surveyIds || [],
+    markdown_content: d.markdownContent || '',
+    latex_content: d.latexContent || '',
+    bibtex_content: d.bibtexContent || '',
+    files: d.files || [],
+    layout_mode: d.layoutMode || 'twocolumn',
+    status: d.status || 'Draft',
+    tags: d.tags || [],
+    created_at: d.createdAt || new Date().toISOString(),
+    updated_at: d.updatedAt || new Date().toISOString(),
+  };
+}
+
+function mapLibraryDocFromRow(r: LibraryDocRow): LibraryDocument {
+  return {
+    id: r.id,
+    trackId: r.track_id || 'track-1',
+    filename: r.filename || 'document.md',
+    title: r.title || r.filename || 'Untitled',
+    category: (r.category || 'Report') as LibraryDocument['category'],
+    format: r.format === 'latex' ? 'latex' : 'markdown',
+    content: r.content || '',
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    summary: r.summary || '',
+    createdAt: r.created_at || new Date().toISOString(),
+    updatedAt: r.updated_at || new Date().toISOString(),
+  };
+}
+
+function mapLibraryDocToRow(doc: LibraryDocument): LibraryDocRow {
+  return {
+    id: doc.id,
+    track_id: doc.trackId || 'track-1',
+    filename: doc.filename,
+    title: doc.title,
+    category: doc.category,
+    format: doc.format,
+    content: doc.content,
+    tags: doc.tags || [],
+    summary: doc.summary || '',
+    created_at: doc.createdAt || new Date().toISOString(),
+    updated_at: doc.updatedAt || new Date().toISOString(),
+  };
+}
+
+export async function listLiteratureDrafts(): Promise<LiteratureDraft[]> {
+  const local = readLs<LiteratureDraft>(DRAFTS_LS_KEY);
+  try {
+    const { data, error } = await supabase
+      .from('literature_drafts')
+      .select('*')
+      .order('updated_at', { ascending: false });
+    if (error) return local;
+    const remote = (data as DraftRow[]).map(mapDraftFromRow);
+    if (remote.length > 0) {
+      writeLs(DRAFTS_LS_KEY, remote);
+      return remote;
+    }
+    return local;
+  } catch {
+    return local;
+  }
+}
+
+export async function putLiteratureDraft(draft: LiteratureDraft): Promise<void> {
+  const local = readLs<LiteratureDraft>(DRAFTS_LS_KEY);
+  const idx = local.findIndex((d) => d.id === draft.id);
+  const next = idx >= 0 ? local.map((d) => (d.id === draft.id ? draft : d)) : [draft, ...local];
+  writeLs(DRAFTS_LS_KEY, next);
+  try {
+    await supabase.from('literature_drafts').upsert(mapDraftToRow(draft), { onConflict: 'id' });
+  } catch {
+    // Graceful localStorage fallback when table isn't migrated yet
+  }
+}
+
+export async function removeLiteratureDraft(id: string): Promise<void> {
+  const local = readLs<LiteratureDraft>(DRAFTS_LS_KEY).filter((d) => d.id !== id);
+  writeLs(DRAFTS_LS_KEY, local);
+  try {
+    await supabase.from('literature_drafts').delete().eq('id', id);
+  } catch {
+    // Graceful localStorage fallback
+  }
+}
+
+export async function listLibraryDocuments(): Promise<LibraryDocument[]> {
+  const local = readLs<LibraryDocument>(LIBRARY_LS_KEY);
+  try {
+    const { data, error } = await supabase
+      .from('library_documents')
+      .select('*')
+      .order('updated_at', { ascending: false });
+    if (error) return local;
+    const remote = (data as LibraryDocRow[]).map(mapLibraryDocFromRow);
+    if (remote.length > 0) {
+      writeLs(LIBRARY_LS_KEY, remote);
+      return remote;
+    }
+    return local;
+  } catch {
+    return local;
+  }
+}
+
+export async function putLibraryDocument(doc: LibraryDocument): Promise<void> {
+  const local = readLs<LibraryDocument>(LIBRARY_LS_KEY);
+  const idx = local.findIndex((d) => d.id === doc.id);
+  const next = idx >= 0 ? local.map((d) => (d.id === doc.id ? doc : d)) : [doc, ...local];
+  writeLs(LIBRARY_LS_KEY, next);
+  try {
+    await supabase.from('library_documents').upsert(mapLibraryDocToRow(doc), { onConflict: 'id' });
+  } catch {
+    // Graceful localStorage fallback
+  }
+}
+
+export async function removeLibraryDocument(id: string): Promise<void> {
+  const local = readLs<LibraryDocument>(LIBRARY_LS_KEY).filter((d) => d.id !== id);
+  writeLs(LIBRARY_LS_KEY, local);
+  try {
+    await supabase.from('library_documents').delete().eq('id', id);
+  } catch {
+    // Graceful localStorage fallback
+  }
+}
+
+export function savePaperMetaOverlay(papers: Paper[]): void {
+  try {
+    const map: Record<string, Partial<Paper>> = {};
+    for (const p of papers) {
+      map[p.id] = {
+        bucket: p.bucket,
+        year: p.year,
+        authors: p.authors,
+        coreSignal: p.coreSignal,
+        externalKb: p.externalKb,
+        computeAccess: p.computeAccess,
+        datasetsUsed: p.datasetsUsed,
+        mainMetric: p.mainMetric,
+        keyLimitation: p.keyLimitation,
+        researchGap: p.researchGap,
+        bibtexKey: p.bibtexKey,
+        isTopMrls: p.isTopMrls,
+      };
+    }
+    window.localStorage.setItem(PAPER_META_LS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadPaperMetaOverlay(): Record<string, Partial<Paper>> {
+  try {
+    const raw = window.localStorage.getItem(PAPER_META_LS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, Partial<Paper>>) : {};
+  } catch {
+    return {};
   }
 }

@@ -1,3 +1,5 @@
+@import 'katex/dist/katex.min.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -111,4 +113,110 @@ html.dark {
 ::-webkit-scrollbar-thumb {
   background: var(--border-color);
   border-radius: 9999px;
+}
+
+/* Overleaf Studio & Library Academic Paper Sheet Styles */
+.mclm-paper-sheet {
+  background: #ffffff;
+  color: #111827;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.48;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+}
+.mclm-paper-body.twocol {
+  column-count: 2;
+  column-gap: 24px;
+  column-rule: 1px solid #f1f5f9;
+}
+.mclm-paper-body .tex-h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  margin: 14px 0 6px;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 2px;
+  color: #0f172a;
+  break-after: avoid;
+}
+.mclm-paper-body .tex-h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 12px;
+  font-weight: 700;
+  margin: 10px 0 4px;
+  color: #1e293b;
+  break-after: avoid;
+}
+.mclm-paper-body .tex-h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 600;
+  margin: 8px 0 3px;
+  color: #334155;
+}
+.mclm-paper-body .tex-p,
+.mclm-paper-body .tex-li {
+  font-size: 10.5px;
+  margin: 0 0 6px;
+  text-align: justify;
+}
+.mclm-paper-body .tex-list,
+.mclm-paper-body .tex-refs {
+  font-size: 10px;
+  margin: 4px 0 8px 16px;
+}
+.mclm-paper-body .tex-equation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin: 8px 0;
+  overflow-x: auto;
+  font-size: 11px;
+}
+.mclm-paper-body .tex-eq-num {
+  position: absolute;
+  right: 4px;
+  font-size: 10px;
+  color: #475569;
+}
+.mclm-paper-body .tex-table-wrap {
+  column-span: all;
+  margin: 10px 0;
+  overflow-x: auto;
+}
+.mclm-paper-body .tex-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.2px;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.mclm-paper-body .tex-table th {
+  border-top: 1.5px solid #0f172a;
+  border-bottom: 1px solid #0f172a;
+  padding: 4px 6px;
+  text-align: left;
+  font-weight: 700;
+  background: #f8fafc;
+}
+.mclm-paper-body .tex-table td {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 3.5px 6px;
+  vertical-align: top;
+}
+.mclm-paper-body .tex-caption {
+  font-size: 9.2px;
+  color: #334155;
+  margin-top: 4px;
+  text-align: center;
+}
+.mclm-tex-code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.2px;
+  background: #f1f5f9;
+  padding: 0 3px;
+  border-radius: 3px;
+  color: #0f172a;
 }

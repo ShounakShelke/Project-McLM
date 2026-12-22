@@ -1,0 +1,25 @@
+\section{Experimental Methodology, Dataset Details, and Evaluation Protocol}
+
+\subsection{Dataset Details and Deterministic Auditing (Mod~A)}
+Our preliminary evaluation uses a deterministic 500-sample slice of \textsc{HaluEval} (\texttt{pminervini/HaluEval}, \texttt{qa\_samples}, \texttt{seed=42}) with fields $(\text{knowledge}, \text{question}, \text{answer}, \text{hallucination})$ mapped to binary labels ($y=1$ hallucinated: $253$ samples, $50.6\%$; $y=0$ truthful: $247$ samples, $49.4\%$). Before verification, our \textbf{Mod~A} audit pipeline filters: (i)~malformed prompts ($<4$ words, \texttt{\textbackslash ufffd} corruption, HTML tags, empty fields), (ii)~contradictory duplicate $(q, a)$ pairs, and (iii)~exact SHA-256 and near-duplicate questions (token Jaccard $\ge 0.90$). On \textsc{HaluEval-QA-500}, Mod~A retained $500/500$ samples ($0$ removed), isolating $100\%$ of our observed gain to Mod~B.
+
+A forensic word-count audit revealed pronounced length asymmetry: truthful spans average $2.25$ words (median $2.0$; $67.21\%$ have $<3$ words), whereas hallucinated answers average $11.29$ words (median $10.0$; only $1.98\%$ have $<3$ words). To eliminate synthetic length shortcuts and evaluate both intrinsic and extrinsic errors, Phase~2 extends evaluation across four complementary benchmarks: \textsc{HaluEval-QA}, \textsc{RAGTruth} (natural RAG hallucinations), \textsc{HalluLens} (dynamic intrinsic/extrinsic evaluation), and \textsc{TruthfulQA}/\textsc{FEVER}.
+
+\subsection{Models, Hardware, and Hybrid Verification Pipeline}
+Experiments run on a single Google Colab Tesla~T4 GPU ($15.36$\,GB VRAM) using \texttt{Qwen/Qwen2.5-1.5B-Instruct} in 4-bit NF4 quantization (\texttt{fp16} compute, \texttt{max\_new\_tokens=48}, batch size $8$), extended in Phase~2 to \texttt{Llama-3.2-3B-Instruct}, \texttt{Qwen2.5-7B-Instruct}, and \texttt{Mistral-7B-Instruct-v0.3}.
+
+\paragraph{Baseline (\textsc{FactSelfCheck} Triple Consistency).}
+We generate $1$ greedy and $3$ stochastic ($T=0.7$, $\text{top\_p}=0.9$) responses per prompt, decompose the candidate answer into $(s, r, o)$ triples $T$, and score consistency using \texttt{all-MiniLM-L6-v2} max-pooled cosine similarity ($s_{\text{cos}}$) and \texttt{cross-encoder/nli-deberta-v3-small} probabilities ($p_C = p_{[:,0]}$, $p_E = p_{[:,1]}$, verified against the official \texttt{[contradiction, entailment, neutral]} mapping):
+\begin{equation}
+s_{\text{base}} = \operatorname{clip}\!\left(0.55\,(1 - s_{\text{cos}}) + 0.45\,\frac{1 - p_E + p_C}{2},\; 0,\; 1\right).
+\end{equation}
+
+\paragraph{Mod~B (Uncertainty + Knowledge-Grounded Hybrid Verifier).}
+During the single greedy pass (\texttt{output\_scores=True}), we extract token-level predictive entropy $H_t = -\sum_v p_t(v)\log p_t(v)$ (\texttt{mean}, \texttt{max}) and top-2 logit margin $M_t = z_{t,(1)} - z_{t,(2)}$ (\texttt{mean}, \texttt{min}) at zero extra LLM-call cost. We combine these with \texttt{microsoft/deberta-v3-small} \texttt{[CLS]} context--answer alignment risk $r_{\text{deb}}$ and triple consistency into an 8-dimensional feature vector trained via 5-fold Stratified Cross-Validation (\texttt{StandardScaler} + \texttt{LogisticRegression}, $C=1.0$). To fix the $<3$-word \texttt{is\_stated} fallback bug identified in our baseline audit, our upgraded pipeline verbalizes short spans into question-conditioned declarative claims with abbreviation-safe segmentation prior to triple extraction and adds adaptive uncertainty gating ($K=3$ sampling triggered only when $H_{\text{mean}} > \tau$).
+
+\subsection{Evaluation and Statistical Significance Protocol}
+All runs are repeated across three seeds ($[42, 101, 2026]$), reporting AUROC ($\text{mean} \pm \text{std}$), F1 ($\text{mean} \pm \text{std}$), Precision, Recall, latency (ms/sample), and a 1,000-iteration paired bootstrap $p$-value over aligned out-of-fold predictions:
+\begin{equation}
+p = \frac{1 + \sum_{b=1}^{1000} \mathbb{I}\!\left(\operatorname{AUROC}_{\text{mod}}^{(b)} \le \operatorname{AUROC}_{\text{base}}^{(b)}\right)}{1000 + 1}.
+\end{equation}
+On \textsc{HaluEval-QA-500}, the baseline obtained $\text{AUROC}=0.3905 \pm 0.0052$ ($\text{F1}=0.4768 \pm 0.0067$, $1349.0$\,ms), while Mod~B achieved $\text{AUROC}=0.7585 \pm 0.0066$ ($\text{F1}=0.6921 \pm 0.0097$, $1352.76$\,ms, $p=0.001$).

@@ -30,6 +30,7 @@ interface JournalViewProps {
   readOnly?: boolean;
   onSaveEntry: (entry: JournalEntry) => Promise<void>;
   onDeleteEntry: (id: string) => Promise<void>;
+  onSeedDecJournals?: () => Promise<void>;
 }
 
 function normalizeTag(raw: string): string {
@@ -38,14 +39,45 @@ function normalizeTag(raw: string): string {
   return clean.startsWith('#') ? clean : `#${clean}`;
 }
 
+function getMonthKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'unknown';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function getMonthLabel(monthKey: string): string {
+  if (monthKey === 'unknown') return 'Undated';
+  const [y, m] = monthKey.split('-').map(Number);
+  const d = new Date(y, (m || 1) - 1, 1);
+  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+function getWeekInfo(iso: string): { key: string; label: string } {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { key: 'unknown', label: 'Undated Week' };
+  const day = d.getDay(); // 0 = Sun, 1 = Mon...
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diffToMonday);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  const fmt = (dt: Date) =>
+    dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+  return { key, label: `Week of ${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}` };
+}
+
 export const JournalView: React.FC<JournalViewProps> = ({
   entries,
   readOnly = false,
   onSaveEntry,
   onDeleteEntry,
+  onSeedDecJournals,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [layout, setLayout] = useState<'grid' | 'feed'>('grid');
   const [lightboxImg, setLightboxImg] = useState<MediaAttachment | null>(null);
 
@@ -55,6 +87,9 @@ export const JournalView: React.FC<JournalViewProps> = ({
   const [title, setTitle] = useState('');
   const [timestamp, setTimestamp] = useState('');
   const [notes, setNotes] = useState('');
+  const [problem, setProblem] = useState('');
+  const [solution, setSolution] = useState('');
+  const [futureNote, setFutureNote] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [customTagInput, setCustomTagInput] = useState('');
   const [images, setImages] = useState<MediaAttachment[]>([]);
@@ -90,18 +125,54 @@ export const JournalView: React.FC<JournalViewProps> = ({
     return Array.from(set);
   }, [entries]);
 
+  const allMonths = useMemo(() => {
+    const set = new Set<string>();
+    entries.forEach((e) => set.add(getMonthKey(e.timestamp)));
+    return Array.from(set).sort((a, b) => (sortOrder === 'desc' ? b.localeCompare(a) : a.localeCompare(b)));
+  }, [entries, sortOrder]);
+
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return entries.filter((entry) => {
+    const list = entries.filter((entry) => {
       if (activeTag !== 'all' && !(entry.tags || []).includes(activeTag)) return false;
+      if (selectedMonth !== 'all' && getMonthKey(entry.timestamp) !== selectedMonth) return false;
       if (!q) return true;
       return (
         (entry.title || '').toLowerCase().includes(q) ||
         (entry.notes || '').toLowerCase().includes(q) ||
+        (entry.problem || '').toLowerCase().includes(q) ||
+        (entry.solution || '').toLowerCase().includes(q) ||
+        (entry.futureNote || '').toLowerCase().includes(q) ||
         (entry.tags || []).some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [entries, searchQuery, activeTag]);
+    return [...list].sort((a, b) => {
+      const ta = Date.parse(a.timestamp) || 0;
+      const tb = Date.parse(b.timestamp) || 0;
+      return sortOrder === 'desc' ? tb - ta : ta - tb;
+    });
+  }, [entries, searchQuery, activeTag, selectedMonth, sortOrder]);
+
+  const groupedByMonthAndWeek = useMemo(() => {
+    const monthMap = new Map<string, Map<string, { label: string; entries: JournalEntry[] }>>();
+    for (const entry of filteredEntries) {
+      const mKey = getMonthKey(entry.timestamp);
+      const { key: wKey, label: wLabel } = getWeekInfo(entry.timestamp);
+      if (!monthMap.has(mKey)) monthMap.set(mKey, new Map());
+      const weekMap = monthMap.get(mKey)!;
+      if (!weekMap.has(wKey)) weekMap.set(wKey, { label: wLabel, entries: [] });
+      weekMap.get(wKey)!.entries.push(entry);
+    }
+    return Array.from(monthMap.entries())
+      .sort(([a], [b]) => (sortOrder === 'desc' ? b.localeCompare(a) : a.localeCompare(b)))
+      .map(([monthKey, weekMap]) => ({
+        monthKey,
+        monthLabel: getMonthLabel(monthKey),
+        weeks: Array.from(weekMap.entries())
+          .sort(([a], [b]) => (sortOrder === 'desc' ? b.localeCompare(a) : a.localeCompare(b)))
+          .map(([weekKey, data]) => ({ weekKey, weekLabel: data.label, entries: data.entries })),
+      }));
+  }, [filteredEntries, sortOrder]);
 
   const openComposer = (entry?: JournalEntry) => {
     setRecorderError(null);
@@ -110,6 +181,9 @@ export const JournalView: React.FC<JournalViewProps> = ({
       setTitle(entry.title || '');
       setTimestamp(toDatetimeLocalValue(entry.timestamp));
       setNotes(entry.notes || '');
+      setProblem(entry.problem || '');
+      setSolution(entry.solution || '');
+      setFutureNote(entry.futureNote || '');
       setTags(entry.tags || []);
       setImages(entry.images || []);
       setAudioNotes(entry.audioNotes || []);
@@ -119,6 +193,9 @@ export const JournalView: React.FC<JournalViewProps> = ({
       setTitle('');
       setTimestamp(toDatetimeLocalValue(new Date().toISOString()));
       setNotes('');
+      setProblem('');
+      setSolution('');
+      setFutureNote('');
       setTags([]);
       setImages([]);
       setAudioNotes([]);
@@ -266,6 +343,9 @@ export const JournalView: React.FC<JournalViewProps> = ({
       title,
       timestamp: Number.isNaN(Date.parse(isoTime)) ? new Date().toISOString() : isoTime,
       notes,
+      problem,
+      solution,
+      futureNote,
       tags,
       images,
       audioNotes,
@@ -302,7 +382,40 @@ export const JournalView: React.FC<JournalViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!readOnly && onSeedDecJournals && (
+              <button
+                type="button"
+                onClick={() => void onSeedDecJournals()}
+                className="rounded-lg border border-positive/50 bg-positive/10 px-2.5 py-1.5 text-xs font-semibold text-positive hover:bg-positive/20"
+              >
+                Sync Dec 20–22 Logs
+              </button>
+            )}
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="mclm-input px-2.5 py-1.5 text-xs font-mono"
+              title="Filter by month"
+            >
+              <option value="all">All Months</option>
+              {allMonths.map((mk) => (
+                <option key={mk} value={mk}>
+                  {getMonthLabel(mk)}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'desc' | 'asc')}
+              className="mclm-input px-2.5 py-1.5 text-xs font-mono"
+              title="Sort by month/date"
+            >
+              <option value="desc">Newest First</option>
+              <option value="asc">Oldest First</option>
+            </select>
+
             <div className="flex rounded-lg border border-borderc bg-surface-alt p-0.5">
               <button
                 type="button"
@@ -386,7 +499,7 @@ export const JournalView: React.FC<JournalViewProps> = ({
         </div>
       </div>
 
-      {/* Entries Grid / Feed */}
+      {/* Entries Grouped by Month & Week */}
       {filteredEntries.length === 0 ? (
         <div className="mclm-card border-dashed p-10 text-center">
           <p className="text-sm font-medium text-ink">No journal entries match this filter.</p>
@@ -395,125 +508,192 @@ export const JournalView: React.FC<JournalViewProps> = ({
           </p>
         </div>
       ) : (
-        <div
-          className={
-            layout === 'grid'
-              ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
-              : 'mx-auto max-w-3xl space-y-4'
-          }
-        >
-          {filteredEntries.map((entry) => (
-            <article key={entry.id} className="mclm-card p-5 space-y-3.5 flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-heading text-base font-bold text-ink">
-                      {entry.title?.trim() || '(Untitled Log)'}
-                    </h2>
-                    <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
-                      <Calendar className="h-3 w-3" />
-                      <span>{formatDateTime(entry.timestamp)}</span>
-                    </div>
-                  </div>
-                  {!readOnly && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openComposer(entry)}
-                        className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-primary"
-                        title="Edit entry"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteEntry(entry.id)}
-                        className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-accent"
-                        title="Delete entry"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {(entry.tags || []).length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {entry.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 rounded-full border border-borderc bg-surface-alt px-2 py-0.5 font-mono text-[11px] text-primary"
-                      >
-                        <Tag className="h-2.5 w-2.5" />
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <MarkdownLite content={entry.notes} />
-
-                {/* Images */}
-                {(entry.images || []).length > 0 && (
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    {entry.images.map((img) => (
-                      <button
-                        key={img.id}
-                        type="button"
-                        onClick={() => setLightboxImg(img)}
-                        className="overflow-hidden rounded-lg border border-borderc bg-surface-alt text-left hover:border-primary"
-                      >
-                        <img
-                          src={img.dataUrl}
-                          alt={img.name}
-                          className="h-36 w-full object-cover"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Inline Voice Recordings */}
-                {(entry.audioNotes || []).length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    {entry.audioNotes.map((aud) => (
-                      <div
-                        key={aud.id}
-                        className="rounded-lg border border-borderc bg-surface-alt p-2.5 space-y-1"
-                      >
-                        <div className="flex items-center justify-between font-mono text-[11px] text-muted">
-                          <span className="inline-flex items-center gap-1 text-ink">
-                            <Mic className="h-3 w-3 text-primary" />
-                            {aud.name}
-                          </span>
-                        </div>
-                        <audio controls src={aud.dataUrl} className="h-8 w-full" />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* External Links */}
-                {(entry.links || []).length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {entry.links
-                      .filter((l) => l.url?.trim())
-                      .map((link) => (
-                        <a
-                          key={link.id}
-                          href={normalizeExternalUrl(link.url)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-borderc bg-surface-alt px-2.5 py-1 text-xs font-medium text-primary hover:border-primary"
-                        >
-                          <ExternalLinkIcon className="h-3 w-3" />
-                          <span>{link.label?.trim() || link.url}</span>
-                        </a>
-                      ))}
-                  </div>
-                )}
+        <div className="space-y-8">
+          {groupedByMonthAndWeek.map((monthGroup) => (
+            <section key={monthGroup.monthKey} className="space-y-4">
+              <div className="flex items-center justify-between border-b border-borderc pb-2">
+                <h2 className="font-heading text-sm font-bold uppercase tracking-wide text-ink">
+                  {monthGroup.monthLabel}
+                </h2>
+                <span className="font-mono text-[11px] text-muted">
+                  {monthGroup.weeks.reduce((sum, w) => sum + w.entries.length, 0)} entries
+                </span>
               </div>
-            </article>
+
+              {monthGroup.weeks.map((weekGroup) => (
+                <div key={weekGroup.weekKey} className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full border border-borderc bg-surface-alt px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                      {weekGroup.weekLabel}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted">
+                      ({weekGroup.entries.length})
+                    </span>
+                  </div>
+
+                  <div
+                    className={
+                      layout === 'grid'
+                        ? 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3'
+                        : 'mx-auto max-w-3xl space-y-4'
+                    }
+                  >
+                    {weekGroup.entries.map((entry) => (
+                      <article
+                        key={entry.id}
+                        className={`mclm-card flex flex-col p-4 ${
+                          layout === 'grid' ? 'h-[340px]' : ''
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2 pb-2 border-b border-borderc/60 shrink-0">
+                          <div className="min-w-0">
+                            <h3 className="truncate font-heading text-sm font-bold text-ink">
+                              {entry.title?.trim() || '(Untitled Log)'}
+                            </h3>
+                            <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                              <Calendar className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{formatDateTime(entry.timestamp)}</span>
+                            </div>
+                          </div>
+                          {!readOnly && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openComposer(entry)}
+                                className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-primary"
+                                title="Edit entry"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteEntry(entry.id)}
+                                className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-accent"
+                                title="Delete entry"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div
+                          className={`mt-2.5 space-y-3 ${
+                            layout === 'grid' ? 'flex-1 overflow-y-auto pr-1' : ''
+                          }`}
+                        >
+                          {(entry.tags || []).length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {entry.tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="inline-flex items-center gap-1 rounded-full border border-borderc bg-surface-alt px-2 py-0.5 font-mono text-[11px] text-primary"
+                                >
+                                  <Tag className="h-2.5 w-2.5" />
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          <MarkdownLite content={entry.notes} />
+
+                          {/* Problem / Solution / Note for Future */}
+                          {(entry.problem?.trim() || entry.solution?.trim() || entry.futureNote?.trim()) && (
+                            <div className="rounded-lg border border-borderc bg-surface-alt/60 p-2.5 space-y-2 text-[11px]">
+                              {entry.problem?.trim() && (
+                                <div>
+                                  <span className="font-mono font-semibold uppercase tracking-wide text-accent">
+                                    Problem:
+                                  </span>{' '}
+                                  <span className="text-ink whitespace-pre-wrap">{entry.problem}</span>
+                                </div>
+                              )}
+                              {entry.solution?.trim() && (
+                                <div>
+                                  <span className="font-mono font-semibold uppercase tracking-wide text-primary">
+                                    Solution:
+                                  </span>{' '}
+                                  <span className="text-ink whitespace-pre-wrap">{entry.solution}</span>
+                                </div>
+                              )}
+                              {entry.futureNote?.trim() && (
+                                <div>
+                                  <span className="font-mono font-semibold uppercase tracking-wide text-muted">
+                                    Note for Future:
+                                  </span>{' '}
+                                  <span className="text-ink whitespace-pre-wrap">{entry.futureNote}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Images */}
+                          {(entry.images || []).length > 0 && (
+                            <div className="grid grid-cols-2 gap-2 pt-1">
+                              {entry.images.map((img) => (
+                                <button
+                                  key={img.id}
+                                  type="button"
+                                  onClick={() => setLightboxImg(img)}
+                                  className="overflow-hidden rounded-lg border border-borderc bg-surface-alt text-left hover:border-primary"
+                                >
+                                  <img
+                                    src={img.dataUrl}
+                                    alt={img.name}
+                                    className="h-28 w-full object-cover"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Inline Voice Recordings */}
+                          {(entry.audioNotes || []).length > 0 && (
+                            <div className="space-y-2 pt-1">
+                              {entry.audioNotes.map((aud) => (
+                                <div
+                                  key={aud.id}
+                                  className="rounded-lg border border-borderc bg-surface-alt p-2 space-y-1"
+                                >
+                                  <div className="flex items-center justify-between font-mono text-[11px] text-muted">
+                                    <span className="inline-flex items-center gap-1 text-ink truncate">
+                                      <Mic className="h-3 w-3 shrink-0 text-primary" />
+                                      {aud.name}
+                                    </span>
+                                  </div>
+                                  <audio controls src={aud.dataUrl} className="h-8 w-full" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* External Links */}
+                          {(entry.links || []).length > 0 && (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              {entry.links
+                                .filter((l) => l.url?.trim())
+                                .map((link) => (
+                                  <a
+                                    key={link.id}
+                                    href={normalizeExternalUrl(link.url)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-md border border-borderc bg-surface-alt px-2 py-1 text-[11px] font-medium text-primary hover:border-primary"
+                                  >
+                                    <ExternalLinkIcon className="h-3 w-3" />
+                                    <span>{link.label?.trim() || link.url}</span>
+                                  </a>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
           ))}
         </div>
       )}
@@ -627,6 +807,43 @@ export const JournalView: React.FC<JournalViewProps> = ({
                   className="mclm-input w-full p-3 font-mono text-xs"
                 />
               </label>
+
+              {/* Problem, Solution & Note for Future */}
+              <div className="rounded-xl border border-borderc bg-surface-alt/50 p-3 space-y-2.5">
+                <span className="block font-semibold text-ink">
+                  Problem, Solution &amp; Note for Future
+                </span>
+                <label className="block space-y-1">
+                  <span className="font-medium text-accent">Problem</span>
+                  <textarea
+                    rows={2}
+                    value={problem}
+                    onChange={(e) => setProblem(e.target.value)}
+                    placeholder="What issue or blocker did you hit?"
+                    className="mclm-input w-full p-2.5 font-mono text-xs"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-medium text-primary">Solution</span>
+                  <textarea
+                    rows={2}
+                    value={solution}
+                    onChange={(e) => setSolution(e.target.value)}
+                    placeholder="How did you fix or work around it?"
+                    className="mclm-input w-full p-2.5 font-mono text-xs"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-medium text-muted">Note for Future</span>
+                  <textarea
+                    rows={2}
+                    value={futureNote}
+                    onChange={(e) => setFutureNote(e.target.value)}
+                    placeholder="Key takeaway or reminder to review later..."
+                    className="mclm-input w-full p-2.5 font-mono text-xs"
+                  />
+                </label>
+              </div>
 
               {/* Image Upload & Paste */}
               <div className="rounded-xl border border-borderc bg-surface-alt/50 p-3 space-y-2.5">

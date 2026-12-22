@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  LiteratureDraft,
   Paper,
   PaperStatus,
   ResearchSubTab,
@@ -23,12 +24,14 @@ import type {
   Track,
 } from '../types';
 import { normalizeExternalUrl, uid } from '../utils/helpers';
+import { LitSurveyPipeline } from './LitSurveyPipeline';
 import { PaperDetailView } from './PaperDetailView';
 
 interface ResearchViewProps {
   tracks: Track[];
   papers: Paper[];
   surveys: Survey[];
+  drafts: LiteratureDraft[];
   theme: ThemeMode;
   readOnly?: boolean;
   selectedPaperId: string | null;
@@ -39,6 +42,10 @@ interface ResearchViewProps {
   onDeletePaper: (id: string) => Promise<void>;
   onSaveSurvey: (survey: Survey) => Promise<void>;
   onDeleteSurvey: (id: string) => Promise<void>;
+  onSaveDraft: (draft: LiteratureDraft) => Promise<void>;
+  onDeleteDraft: (id: string) => Promise<void>;
+  onOpenDraftInStudio: (draft: LiteratureDraft) => void;
+  onSeedTrack1Pack: () => Promise<void>;
 }
 
 const SURVEY_STATUSES: SurveyStatus[] = ['To Read', 'Reading', 'Summarized'];
@@ -70,6 +77,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   tracks,
   papers,
   surveys,
+  drafts,
   theme,
   readOnly = false,
   selectedPaperId,
@@ -80,8 +88,13 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   onDeletePaper,
   onSaveSurvey,
   onDeleteSurvey,
+  onSaveDraft,
+  onDeleteDraft,
+  onOpenDraftInStudio,
+  onSeedTrack1Pack,
 }) => {
   const [subTab, setSubTab] = useState<ResearchSubTab>('tracks');
+  const [seedingPack, setSeedingPack] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string>('all');
 
   // Track modal
@@ -314,12 +327,43 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
               {surveys.length}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('lit-pipeline')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              subTab === 'lit-pipeline'
+                ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Lit Pipeline
+            <span className="ml-1 rounded-full bg-black/15 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
+              {drafts.length}
+            </span>
+          </button>
         </div>
 
         {!readOnly && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {subTab === 'tracks' ? (
               <>
+                <button
+                  type="button"
+                  disabled={seedingPack}
+                  onClick={async () => {
+                    setSeedingPack(true);
+                    try {
+                      await onSeedTrack1Pack();
+                    } finally {
+                      setSeedingPack(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-positive/50 bg-positive/10 px-3 py-1.5 text-xs font-semibold text-positive hover:bg-positive/20 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {seedingPack ? 'Syncing...' : 'Sync Track-1 2025–2026 Pack (30 + 3)'}
+                </button>
                 <button
                   type="button"
                   onClick={() => openTrackModal()}
@@ -335,7 +379,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                   <Plus className="h-3.5 w-3.5" /> New Paper
                 </button>
               </>
-            ) : (
+            ) : subTab === 'surveys' ? (
               <button
                 type="button"
                 onClick={() => openSurveyModal()}
@@ -343,12 +387,22 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
               >
                 <Plus className="h-3.5 w-3.5" /> Add Survey
               </button>
-            )}
+            ) : null}
           </div>
         )}
       </div>
 
-      {subTab === 'tracks' ? (
+      {subTab === 'lit-pipeline' ? (
+        <LitSurveyPipeline
+          papers={papers}
+          surveys={surveys}
+          drafts={drafts}
+          readOnly={readOnly}
+          onSaveDraft={onSaveDraft}
+          onDeleteDraft={onDeleteDraft}
+          onOpenInStudio={onOpenDraftInStudio}
+        />
+      ) : subTab === 'tracks' ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Column: Research Tracks */}
           <aside className="lg:col-span-4 space-y-3">

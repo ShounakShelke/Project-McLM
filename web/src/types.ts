@@ -1,7 +1,13 @@
-export type AppMode = 'research' | 'journal';
-export type ResearchSubTab = 'tracks' | 'surveys';
+export type AppMode = 'research' | 'studio' | 'library' | 'journal';
+export type ResearchSubTab = 'tracks' | 'surveys' | 'lit-pipeline';
 export type ThemeMode = 'light' | 'dark';
 export type SessionRole = 'shounak' | 'guest';
+
+export type PaperBucket =
+  | 'Fact-Level & Self-Consistency'
+  | 'Uncertainty, Attention & Internals'
+  | 'RAG, NLI & KG-Grounded'
+  | 'Benchmarks & Protocols';
 
 export type PaperStatus =
   | 'Literature Review'
@@ -69,6 +75,19 @@ export interface Paper {
   links: ExternalLink[];
   benchmark: BenchmarkSuite;
   updatedAt: string;
+  // v2.0 Optional Track-1 2025–2026 metadata fields (backward compatible)
+  bucket?: PaperBucket;
+  year?: number;
+  authors?: string;
+  coreSignal?: string;
+  externalKb?: string;
+  computeAccess?: string;
+  datasetsUsed?: string;
+  mainMetric?: string;
+  keyLimitation?: string;
+  researchGap?: string;
+  bibtexKey?: string;
+  isTopMrls?: boolean;
 }
 
 export interface Track {
@@ -89,6 +108,63 @@ export interface Survey {
   zoteroKey: string;
   takeaways: string;
   updatedAt: string;
+  // v2.0 optional fields
+  code?: string;
+  year?: number;
+  authors?: string;
+  venue?: string;
+  researchGap?: string;
+  isTopMrls?: boolean;
+}
+
+export interface StudioFile {
+  id: string;
+  name: string;
+  language: 'latex' | 'markdown' | 'bibtex';
+  content: string;
+  updatedAt: string;
+}
+
+export interface LiteratureDraft {
+  id: string;
+  trackId: string;
+  title: string;
+  subtitle: string;
+  author: string;
+  targetVenue: string;
+  paperIds: string[];
+  surveyIds: string[];
+  markdownContent: string;
+  latexContent: string;
+  bibtexContent: string;
+  files: StudioFile[];
+  layoutMode: 'twocolumn' | 'onecolumn';
+  status: 'Draft' | 'In Review' | 'Final';
+  tags: string[];
+  updatedAt: string;
+  createdAt: string;
+}
+
+export type LibraryCategory =
+  | 'Baseline Audit'
+  | 'Lit Survey'
+  | 'Methodology'
+  | 'Gaps'
+  | 'Report'
+  | 'Catalog';
+
+export interface LibraryDocument {
+  id: string;
+  trackId: string;
+  filename: string;
+  title: string;
+  category: LibraryCategory;
+  format: 'markdown' | 'latex';
+  content: string;
+  tags: string[];
+  summary: string;
+  updatedAt: string;
+  createdAt: string;
 }
 
 export interface MediaAttachment {
@@ -104,6 +180,9 @@ export interface JournalEntry {
   title: string;
   timestamp: string;
   notes: string;
+  problem?: string;
+  solution?: string;
+  futureNote?: string;
   tags: string[];
   images: MediaAttachment[];
   audioNotes: MediaAttachment[];

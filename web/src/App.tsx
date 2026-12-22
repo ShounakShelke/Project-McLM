@@ -1,30 +1,48 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackupDrawer } from './components/BackupDrawer';
 import { JournalView } from './components/JournalView';
+import { LibraryView } from './components/LibraryView';
 import { LoginPage } from './components/LoginPage';
 import { Navbar } from './components/Navbar';
+import { OverleafStudioView } from './components/OverleafStudioView';
 import { ResearchView } from './components/ResearchView';
+import { PRE_SEEDED_LIBRARY_DOCS } from './data/librarySeed';
+import { TRACK1_JOURNALS_DEC_2026 } from './data/track1JournalsDec2026';
+import {
+  TRACK1_PAPERS_2025_2026,
+  TRACK1_SURVEYS_2025_2026,
+} from './data/track1Papers2025_2026';
 import {
   clearLegacyIndexedDbWorkspace,
   getPreference,
   initAndLoadWorkspace,
+  listLibraryDocuments,
+  listLiteratureDrafts,
+  loadPaperMetaOverlay,
   putJournalEntry,
+  putLibraryDocument,
+  putLiteratureDraft,
   putPaper,
   putSurvey,
   putTrack,
   readLegacyIndexedDbWorkspace,
   removeJournalEntry,
+  removeLibraryDocument,
+  removeLiteratureDraft,
   removePaper,
   removeSurvey,
   removeTrack,
   replaceWorkspaceData,
   resetToStarterSeed,
+  savePaperMetaOverlay,
   setPreference,
 } from './storage/db';
 import { supabase } from './storage/supabaseClient';
 import type {
   AppMode,
   JournalEntry,
+  LibraryDocument,
+  LiteratureDraft,
   Paper,
   SessionRole,
   Survey,
@@ -32,6 +50,7 @@ import type {
   Track,
   WorkspaceData,
 } from './types';
+import { synthesizeLiteratureDraft } from './utils/litSurveyEngine';
 
 const GUEST_SESSION_KEY = 'mclm_guest_session';
 
@@ -63,14 +82,54 @@ export const App: React.FC = () => {
     surveys: [],
     journalEntries: [],
   });
+  const [drafts, setDrafts] = useState<LiteratureDraft[]>([]);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>(PRE_SEEDED_LIBRARY_DOCS);
 
   const refreshWorkspace = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     setSyncing(true);
     setDbError(null);
     try {
-      const workspace = await initAndLoadWorkspace();
-      setData(workspace);
+      const [workspace, loadedDrafts, loadedDocs] = await Promise.all([
+        initAndLoadWorkspace(),
+        listLiteratureDrafts(),
+        listLibraryDocuments(),
+      ]);
+      const overlay = loadPaperMetaOverlay();
+      const enrichedPapers = workspace.papers.map((p) => {
+        const canonical = TRACK1_PAPERS_2025_2026.find((cp) => cp.id === p.id);
+        const meta = overlay[p.id];
+        return canonical ? { ...canonical, ...p, ...(meta || {}) } : { ...p, ...(meta || {}) };
+      });
+      setData({ ...workspace, papers: enrichedPapers });
+
+      if (loadedDrafts.length > 0) {
+        setDrafts(loadedDrafts);
+        setActiveDraftId((cur) => cur || loadedDrafts[0].id);
+      } else {
+        const starterDraft = synthesizeLiteratureDraft(
+          TRACK1_PAPERS_2025_2026.filter((p) => p.isTopMrls),
+          TRACK1_SURVEYS_2025_2026.filter((s) => s.isTopMrls),
+          {
+            title: 'Paper-1 Literature Survey: Uncertainty-Aware Fact-Level Verification (2025–2026)',
+            author: 'Shounak Shelke',
+            targetVenue: 'EMNLP / ACL Findings',
+            layoutMode: 'twocolumn',
+          }
+        );
+        setDrafts([starterDraft]);
+        setActiveDraftId(starterDraft.id);
+      }
+
+      if (loadedDocs.length > 0) {
+        const byId = new Map<string, LibraryDocument>();
+        for (const d of PRE_SEEDED_LIBRARY_DOCS) byId.set(d.id, d);
+        for (const d of loadedDocs) byId.set(d.id, d);
+        setLibraryDocs(Array.from(byId.values()));
+      } else {
+        setLibraryDocs(PRE_SEEDED_LIBRARY_DOCS);
+      }
       setLastSyncedAt(new Date().toISOString());
     } catch (err) {
       setDbError(
@@ -375,6 +434,109 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleSaveDraft = async (draft: LiteratureDraft) => {
+    if (!isAdmin) return;
+    await putLiteratureDraft(draft);
+    setDrafts((prev) => {
+      const exists = prev.some((d) => d.id === draft.id);
+      return exists ? prev.map((d) => (d.id === draft.id ? draft : d)) : [draft, ...prev];
+    });
+    setActiveDraftId(draft.id);
+  };
+
+  const handleDeleteDraft = async (id: string) => {
+    if (!isAdmin) return;
+    await removeLiteratureDraft(id);
+    setDrafts((prev) => prev.filter((d) => d.id !== id));
+    if (activeDraftId === id) setActiveDraftId(null);
+  };
+
+  const handleSaveLibraryDoc = async (doc: LibraryDocument) => {
+    if (!isAdmin) return;
+    await putLibraryDocument(doc);
+    setLibraryDocs((prev) => {
+      const exists = prev.some((d) => d.id === doc.id);
+      return exists ? prev.map((d) => (d.id === doc.id ? doc : d)) : [doc, ...prev];
+    });
+  };
+
+  const handleDeleteLibraryDoc = async (id: string) => {
+    if (!isAdmin) return;
+    await removeLibraryDocument(id);
+    setLibraryDocs((prev) => prev.filter((d) => d.id !== id));
+  };
+
+  const handleOpenDraftInStudio = (draft: LiteratureDraft) => {
+    setActiveDraftId(draft.id);
+    handleModeChange('studio');
+  };
+
+  const handleOpenLibraryDocInStudio = (doc: LibraryDocument) => {
+    const now = new Date().toISOString();
+    const draftId = `draft-from-${doc.id}`;
+    const existing = drafts.find((d) => d.id === draftId);
+    if (existing) {
+      setActiveDraftId(existing.id);
+      handleModeChange('studio');
+      return;
+    }
+    const newDraft: LiteratureDraft = {
+      id: draftId,
+      trackId: doc.trackId || 'track-1',
+      title: doc.title,
+      subtitle: doc.filename,
+      author: 'Shounak Shelke',
+      targetVenue: 'EMNLP / ACL Findings',
+      paperIds: [],
+      surveyIds: [],
+      markdownContent: doc.format === 'markdown' ? doc.content : '',
+      latexContent: doc.format === 'latex' ? doc.content : '',
+      bibtexContent: '',
+      files: [
+        {
+          id: `${draftId}-file`,
+          name: doc.filename,
+          language: doc.format === 'latex' ? 'latex' : 'markdown',
+          content: doc.content,
+          updatedAt: now,
+        },
+      ],
+      layoutMode: doc.format === 'latex' ? 'twocolumn' : 'onecolumn',
+      status: 'Draft',
+      tags: doc.tags,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setDrafts((prev) => [newDraft, ...prev]);
+    setActiveDraftId(newDraft.id);
+    if (isAdmin) void putLiteratureDraft(newDraft);
+    handleModeChange('studio');
+  };
+
+  const handleSeedTrack1Pack = async () => {
+    if (!isAdmin) return;
+    await runMutation(async () => {
+      savePaperMetaOverlay(TRACK1_PAPERS_2025_2026);
+      for (const p of TRACK1_PAPERS_2025_2026) {
+        await putPaper(p);
+      }
+      for (const s of TRACK1_SURVEYS_2025_2026) {
+        await putSurvey(s);
+      }
+      await refreshWorkspace(true);
+    });
+  };
+
+  const handleSeedDecJournals = async () => {
+    if (!isAdmin) return;
+    await runMutation(async () => {
+      for (const entry of TRACK1_JOURNALS_DEC_2026) {
+        await putJournalEntry(entry);
+      }
+      await refreshWorkspace(true);
+    });
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -465,6 +627,7 @@ export const App: React.FC = () => {
             tracks={data.tracks}
             papers={data.papers}
             surveys={data.surveys}
+            drafts={drafts}
             theme={theme}
             readOnly={!isAdmin}
             selectedPaperId={selectedPaperId}
@@ -475,6 +638,29 @@ export const App: React.FC = () => {
             onDeletePaper={handleDeletePaper}
             onSaveSurvey={handleSaveSurvey}
             onDeleteSurvey={handleDeleteSurvey}
+            onSaveDraft={handleSaveDraft}
+            onDeleteDraft={handleDeleteDraft}
+            onOpenDraftInStudio={handleOpenDraftInStudio}
+            onSeedTrack1Pack={handleSeedTrack1Pack}
+          />
+        ) : mode === 'studio' ? (
+          <OverleafStudioView
+            drafts={drafts}
+            activeDraftId={activeDraftId}
+            papers={TRACK1_PAPERS_2025_2026}
+            surveys={TRACK1_SURVEYS_2025_2026}
+            readOnly={!isAdmin}
+            onSelectDraft={setActiveDraftId}
+            onSaveDraft={handleSaveDraft}
+            onSaveToLibrary={handleSaveLibraryDoc}
+          />
+        ) : mode === 'library' ? (
+          <LibraryView
+            documents={libraryDocs}
+            readOnly={!isAdmin}
+            onSaveDocument={handleSaveLibraryDoc}
+            onDeleteDocument={handleDeleteLibraryDoc}
+            onOpenInStudio={handleOpenLibraryDocInStudio}
           />
         ) : (
           <JournalView
@@ -482,6 +668,7 @@ export const App: React.FC = () => {
             readOnly={!isAdmin}
             onSaveEntry={handleSaveJournal}
             onDeleteEntry={handleDeleteJournal}
+            onSeedDecJournals={handleSeedDecJournals}
           />
         )}
       </main>
