@@ -469,7 +469,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
 
             <div
               ref={trackRowRef}
-              className="flex gap-3 overflow-x-auto pb-2 scroll-smooth snap-x snap-mandatory"
+              className="flex items-stretch gap-3 overflow-x-auto px-1 py-2 scroll-smooth snap-x snap-mandatory"
             >
               {sortedTracks.map((track, idx) => {
                 const trackPapers = papers.filter((p) => p.trackId === track.id);
@@ -480,10 +480,10 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                   <div
                     key={track.id}
                     onClick={() => setSelectedTrackId(isSelected ? 'all' : track.id)}
-                    className={`mclm-card snap-start shrink-0 w-[290px] sm:w-[320px] cursor-pointer p-4 transition flex flex-col justify-between ${
+                    className={`snap-start shrink-0 w-[290px] sm:w-[320px] min-h-[138px] rounded-xl cursor-pointer p-4 transition-all flex flex-col justify-between bg-surface ${
                       isSelected
-                        ? 'border-primary ring-2 ring-primary/30 bg-primary/5'
-                        : 'hover:border-primary/50'
+                        ? 'border-2 border-primary bg-primary/5 shadow-sm'
+                        : 'border-2 border-borderc hover:border-primary/50 hover:shadow-sm'
                     }`}
                   >
                     <div>
@@ -596,7 +596,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {filteredPapers.map((paper) => {
                   const track = trackMap.get(paper.trackId);
                   const runCount = paper.benchmark?.runs?.length || 0;

@@ -337,7 +337,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               </div>
 
-              <div className="max-h-[64vh] overflow-auto p-4 bg-slate-200/60 dark:bg-slate-950/60">
+              <div className="max-h-[68vh] overflow-auto p-5 mclm-a4-desk">
                 {viewerMode === 'source' &&
                   (editing && !readOnly ? (
                     <textarea
@@ -345,7 +345,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       value={draftContent}
                       onChange={(e) => setDraftContent(e.target.value)}
                       spellCheck={false}
-                      className="w-full min-h-[54vh] rounded-lg border border-primary/50 bg-surface p-4 font-mono text-xs text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      className="w-full min-h-[56vh] rounded-lg border border-primary/50 bg-surface p-4 font-mono text-xs text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/30"
                     />
                   ) : (
                     <pre
@@ -362,10 +362,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </pre>
                   ))}
                 {viewerMode === 'pdf' && (
-                  <div className="mclm-paper-sheet mx-auto max-w-[700px] p-8">
-                    <div className="text-center border-b border-slate-200 pb-3 mb-4">
-                      <h2 className="text-lg font-bold text-slate-900">{activeDoc.title}</h2>
-                      <p className="text-[11px] text-slate-600 mt-1">
+                  <div className="mclm-paper-sheet mclm-template-springer mx-auto">
+                    <div className="mclm-a4-header">
+                      <span>{activeDoc.category} · Research Draft (A4)</span>
+                      <span>210 × 297 mm</span>
+                    </div>
+                    <div className="text-center border-b border-slate-200 pb-4 mb-5">
+                      <h2 className="mclm-paper-title">{activeDoc.title}</h2>
+                      <p className="text-[10px] text-slate-600 mt-1.5 font-mono">
                         {activeDoc.filename} · Project McLM Track-1 Library
                       </p>
                     </div>
@@ -373,12 +377,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className={`mclm-paper-body ${activeDoc.format === 'latex' ? 'twocol' : ''}`}
                       dangerouslySetInnerHTML={{ __html: rendered.html }}
                     />
+                    <div className="mclm-a4-footer">
+                      <span>Shounak Shelke</span>
+                      <span>Project McLM · Library A4 Preview</span>
+                    </div>
                   </div>
                 )}
                 {viewerMode === 'docx' && (
-                  <div className="mx-auto max-w-[720px] rounded bg-white text-slate-900 shadow-lg border border-slate-300 px-12 py-10 font-sans">
-                    <div className="border-b-2 border-blue-800 pb-2 mb-5">
-                      <div className="text-[10px] uppercase tracking-wider text-blue-800 font-bold">
+                  <div className="mclm-paper-sheet mx-auto font-sans">
+                    <div className="mclm-a4-header">
+                      <span>Word Document Layout · {activeDoc.category}</span>
+                      <span>A4 · 210 × 297 mm</span>
+                    </div>
+                    <div className="border-b-2 border-blue-800 pb-2.5 mb-5">
+                      <div className="text-[9.5px] uppercase tracking-wider text-blue-800 font-bold">
                         Microsoft Word Preview · {activeDoc.category}
                       </div>
                       <h2 className="text-xl font-bold text-slate-900 mt-1">{activeDoc.title}</h2>
@@ -387,6 +399,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className="mclm-paper-body"
                       dangerouslySetInnerHTML={{ __html: rendered.html }}
                     />
+                    <div className="mclm-a4-footer">
+                      <span>{activeDoc.filename}</span>
+                      <span>Project McLM · DOCX A4 Preview</span>
+                    </div>
                   </div>
                 )}
               </div>

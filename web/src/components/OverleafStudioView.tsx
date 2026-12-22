@@ -167,7 +167,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
 
   const [activeFileId, setActiveFileId] = useState<string>(activeDraft?.files[0]?.id || '');
   const [template, setTemplate] = useState<PaperTemplate>(activeDraft?.template || 'ieee');
-  const [zoom, setZoom] = useState(90);
+  const [zoom, setZoom] = useState(65);
   const [citeModalOpen, setCiteModalOpen] = useState(false);
   const [metaModalOpen, setMetaModalOpen] = useState(false);
   const [metaMode, setMetaMode] = useState<'create' | 'edit'>('create');
@@ -780,8 +780,8 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
             />
           </section>
 
-          {/* Right Pane: Live IEEE / Springer Nature / ACL Preview */}
-          <section className="lg:col-span-5 flex flex-col bg-slate-200/70 dark:bg-slate-950/60">
+          {/* Right Pane: Live IEEE / Springer Nature / ACL A4 Paper Preview */}
+          <section className="lg:col-span-5 flex flex-col mclm-a4-desk min-h-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borderc bg-surface px-2.5 py-1.5">
               <div className="flex items-center gap-1.5">
                 {compiled.warnings.length > 0 && (
@@ -837,15 +837,22 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto p-4">
+            <div className="flex-1 overflow-auto p-5">
               <div
-                className={`mclm-paper-sheet mclm-template-${template} mx-auto p-8 transition-transform origin-top`}
+                className="mx-auto flex justify-center"
+                style={{ width: `calc(210mm * ${zoom / 100})` }}
+              >
+              <div
+                className={`mclm-paper-sheet mclm-template-${template} origin-top-left shrink-0`}
                 style={{
-                  width: '100%',
-                  maxWidth: '680px',
                   transform: `scale(${zoom / 100})`,
+                  marginBottom: `calc(297mm * ${zoom / 100 - 1})`,
                 }}
               >
+                <div className="mclm-a4-header">
+                  <span>{template === 'springer' ? 'Springer Nature · Manuscript Draft' : template === 'ieee' ? 'IEEE Conference Proceedings · A4' : 'ACL / Academic Manuscript · A4'}</span>
+                  <span>210 × 297 mm (A4)</span>
+                </div>
                 {/* Template-authentic Header Block */}
                 {template === 'springer' ? (
                   <div className="text-center mb-4">
@@ -924,6 +931,11 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                     />
                   </>
                 )}
+                <div className="mclm-a4-footer">
+                  <span>{activeDraft.author || compiled.author}</span>
+                  <span>Project McLM · LM-Studio</span>
+                </div>
+              </div>
               </div>
             </div>
           </section>
