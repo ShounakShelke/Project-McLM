@@ -201,6 +201,32 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
     return activeDraft.files.find((f) => f.id === activeFileId) || activeDraft.files[0];
   }, [activeDraft, activeFileId]);
 
+  // Decoupled local editor state to prevent parent re-renders & scroll jumps while typing
+  const [localContent, setLocalContent] = useState<string>('');
+  const [previewSource, setPreviewSource] = useState<string>('');
+  const [isDirty, setIsDirty] = useState(false);
+  const loadedFileIdRef = useRef<string>('');
+  const saveTimerRef = useRef<number | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const nextId = activeFile?.id || '';
+    if (nextId !== loadedFileIdRef.current) {
+      loadedFileIdRef.current = nextId;
+      const initial = activeFile?.content || '';
+      setLocalContent(initial);
+      setPreviewSource(initial);
+      setIsDirty(false);
+    }
+  }, [activeFile?.id, activeFile?.content]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+    };
+  }, []);
+
   const bibContent = useMemo(() => {
     if (!activeDraft) return '';
     return (
@@ -225,27 +251,27 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
       };
     }
     if (activeFile.language === 'latex') {
-      return compileLatexToHtml(activeFile.content, bibContent);
+      return compileLatexToHtml(previewSource, bibContent);
     }
     if (activeFile.language === 'markdown') {
-      return compileMarkdownToAcademicHtml(activeFile.content);
+      return compileMarkdownToAcademicHtml(previewSource);
     }
     return {
-      html: `<pre class="mclm-tex-code whitespace-pre-wrap">${activeFile.content.replace(/</g, '&lt;')}</pre>`,
+      html: `<pre class="mclm-tex-code whitespace-pre-wrap">${previewSource.replace(/</g, '&lt;')}</pre>`,
       title: activeFile.name,
       author: 'BibTeX Bibliography',
       abstractText: '',
       outline: [],
       warnings: [],
       citationCount: 0,
-      wordCount: activeFile.content.split(/\s+/).filter(Boolean).length,
+      wordCount: previewSource.split(/\s+/).filter(Boolean).length,
     };
-  }, [activeFile, bibContent, compiledNonce]);
+  }, [activeFile, previewSource, bibContent, compiledNonce]);
 
   const outline = useMemo(() => {
     if (!activeFile) return [];
-    return extractOutline(activeFile.content, activeFile.language);
-  }, [activeFile]);
+    return extractOutline(previewSource, activeFile.language);
+  }, [activeFile, previewSource]);
 
   const flashNotice = (msg: string) => {
     setSavedNotice(msg);
@@ -362,7 +388,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
     }
   };
 
-  const updateFileContent = (nextContent: string) => {
+  const persistContent = (nextContent: string) => {
     if (readOnly || !activeDraft || !activeFile) return;
     const now = new Date().toISOString();
     const nextFiles = activeDraft.files.map((f) =>
@@ -379,19 +405,40 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
       updatedAt: now,
     };
     void onSaveDraft(updated);
+    setIsDirty(false);
+  };
+
+  const handleEditorChange = (nextContent: string) => {
+    if (readOnly || !activeFile) return;
+    setLocalContent(nextContent);
+    setIsDirty(true);
+
+    if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = window.setTimeout(() => {
+      setPreviewSource(nextContent);
+    }, 350);
+
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      persistContent(nextContent);
+    }, 900);
   };
 
   const insertAtCursor = (snippet: string) => {
     if (readOnly || !activeFile) return;
     const ta = editorRef.current;
     if (!ta) {
-      updateFileContent(activeFile.content + '\n' + snippet);
+      handleEditorChange(localContent + '\n' + snippet);
       return;
     }
-    const start = ta.selectionStart ?? activeFile.content.length;
+    const start = ta.selectionStart ?? localContent.length;
     const end = ta.selectionEnd ?? start;
-    const next = activeFile.content.slice(0, start) + snippet + activeFile.content.slice(end);
-    updateFileContent(next);
+    const next = localContent.slice(0, start) + snippet + localContent.slice(end);
+    handleEditorChange(next);
+    window.requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(start + snippet.length, start + snippet.length);
+    });
   };
 
   const handleAddFile = () => {
@@ -436,7 +483,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
       title: `${activeDraft.title} (${activeFile.name})`,
       category: activeFile.name.includes('method') ? 'Methodology' : 'Lit Survey',
       format: activeFile.language === 'latex' ? 'latex' : 'markdown',
-      content: activeFile.content,
+      content: localContent,
       tags: ['LM-Studio', template.toUpperCase()],
       summary: `Saved from LM-Studio (${template.toUpperCase()} format).`,
       createdAt: now,
@@ -562,10 +609,14 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
           )}
           <button
             type="button"
-            onClick={() => setCompiledNonce((n) => n + 1)}
+            onClick={() => {
+              setPreviewSource(localContent);
+              if (isDirty) persistContent(localContent);
+              setCompiledNonce((n) => n + 1);
+            }}
             className="inline-flex items-center gap-1 rounded-md bg-positive px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90"
           >
-            <Play className="h-3 w-3" /> Recompile
+            <Play className="h-3 w-3" /> {isDirty ? 'Save & Recompile' : 'Recompile'}
           </button>
         </div>
       </div>
@@ -596,7 +647,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid flex-1 grid-cols-1 lg:grid-cols-12 min-h-[68vh]">
+        <div className="grid flex-1 grid-cols-1 lg:grid-cols-12 min-h-0 lg:h-[72vh]" style={{ overflowAnchor: 'none' }}>
           {/* Left Pane: File Tree + Outline */}
           <aside className="lg:col-span-2 border-b lg:border-b-0 lg:border-r border-borderc bg-surface-alt/40 p-2.5 space-y-4 overflow-y-auto max-h-[75vh]">
             <div>
@@ -721,10 +772,11 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
             <textarea
               ref={editorRef}
               readOnly={readOnly}
-              value={activeFile?.content || ''}
-              onChange={(e) => updateFileContent(e.target.value)}
+              value={localContent}
+              onChange={(e) => handleEditorChange(e.target.value)}
               spellCheck={false}
-              className="flex-1 min-h-[380px] lg:min-h-[60vh] w-full resize-none bg-canvas p-3 font-mono text-[12px] leading-relaxed text-ink focus:outline-none"
+              style={{ overflowAnchor: 'none' }}
+              className="flex-1 min-h-[380px] lg:min-h-0 w-full resize-none bg-canvas p-3 font-mono text-[12px] leading-relaxed text-ink focus:outline-none overflow-y-auto"
             />
           </section>
 
@@ -760,7 +812,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    downloadPdfFromText(compiled.title, activeFile?.content || '', `${activeFile?.name || 'paper'}.pdf`)
+                    downloadPdfFromText(compiled.title, localContent, `${activeFile?.name || 'paper'}.pdf`)
                   }
                   className="inline-flex items-center gap-1 rounded border border-borderc bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink hover:border-primary"
                 >
@@ -769,7 +821,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    void downloadDocxFromText(compiled.title, activeFile?.content || '', `${activeFile?.name || 'paper'}.docx`)
+                    void downloadDocxFromText(compiled.title, localContent, `${activeFile?.name || 'paper'}.docx`)
                   }
                   className="inline-flex items-center gap-1 rounded border border-borderc bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink hover:border-primary"
                 >
@@ -777,7 +829,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => downloadLatex(activeFile?.content || '', activeFile?.name || 'main.tex')}
+                  onClick={() => downloadLatex(localContent, activeFile?.name || 'main.tex')}
                   className="rounded border border-borderc bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink hover:border-primary"
                 >
                   .tex
