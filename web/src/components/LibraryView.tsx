@@ -1,8 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
+  Edit3,
   FileCode2,
   FileText,
+  Save,
   Search,
   Trash2,
   Upload,
@@ -49,7 +51,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [category, setCategory] = useState<'All' | LibraryCategory>('All');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(documents[0]?.id || '');
-  const [viewerMode, setViewerMode] = useState<ViewerMode>('pdf');
+  const [viewerMode, setViewerMode] = useState<ViewerMode>('source');
+  const [editing, setEditing] = useState(false);
+  const [draftContent, setDraftContent] = useState('');
+  const [savedToast, setSavedToast] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
@@ -70,12 +75,31 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     [documents, selectedId, filtered]
   );
 
+  useEffect(() => {
+    setDraftContent(activeDoc?.content || '');
+    setEditing(false);
+  }, [activeDoc?.id, activeDoc?.content]);
+
+  const liveContent = editing ? draftContent : activeDoc?.content || '';
+
   const rendered = useMemo(() => {
     if (!activeDoc) return null;
     return activeDoc.format === 'latex'
-      ? compileLatexToHtml(activeDoc.content)
-      : compileMarkdownToAcademicHtml(activeDoc.content);
-  }, [activeDoc]);
+      ? compileLatexToHtml(liveContent)
+      : compileMarkdownToAcademicHtml(liveContent);
+  }, [activeDoc, liveContent]);
+
+  const handleSaveInline = async () => {
+    if (readOnly || !activeDoc) return;
+    await onSaveDocument({
+      ...activeDoc,
+      content: draftContent,
+      updatedAt: new Date().toISOString(),
+    });
+    setEditing(false);
+    setSavedToast(true);
+    window.setTimeout(() => setSavedToast(false), 2000);
+  };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (readOnly) return;
@@ -108,7 +132,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div>
           <h1 className="font-heading text-lg font-bold text-ink">Research Drafts Library</h1>
           <p className="text-xs text-muted">
-            Pre-seeded Track-1 authoritative vault ({documents.length} docs). Preview in Markdown/Source, A4 PDF, or DOCX layout and download freely.
+            {documents.length} Track-1 files. Preview in Markdown/Source, PDF, or DOCX — {readOnly ? 'read-only in Guest mode.' : 'click Edit to type directly in any file.'}
           </p>
         </div>
         {!readOnly && (
@@ -177,7 +201,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <span className="rounded bg-surface-alt px-1.5 py-0.5 font-mono text-[9px] font-semibold text-primary border border-borderc">
                       {doc.category}
                     </span>
-                    <span className="font-mono text-[9px] uppercase text-muted">.{doc.format === 'latex' ? 'tex' : 'md'}</span>
+                    <span className="font-mono text-[9px] uppercase text-muted">
+                      .{doc.format === 'latex' ? 'tex' : 'md'}
+                    </span>
                   </div>
                   <div className="text-xs font-semibold text-ink truncate">{doc.title}</div>
                   <div className="text-[11px] text-muted line-clamp-2 mt-0.5">{doc.summary}</div>
@@ -201,14 +227,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ))}
         </div>
 
-        {/* Viewer */}
+        {/* Viewer + Live Inline Editor */}
         <div className="lg:col-span-8">
           {activeDoc && rendered ? (
             <div className="mclm-card overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borderc bg-surface-alt/60 px-3 py-2">
                 <div className="flex items-center gap-1">
                   {([
-                    ['source', 'Markdown / Source'],
+                    ['source', 'Source / Edit'],
                     ['pdf', 'PDF Preview'],
                     ['docx', 'DOCX Preview'],
                   ] as Array<[ViewerMode, string]>).map(([m, label]) => (
@@ -225,21 +251,58 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       {label}
                     </button>
                   ))}
+                  {savedToast && (
+                    <span className="ml-2 text-[11px] font-semibold text-positive">Saved!</span>
+                  )}
                 </div>
+
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {!readOnly && viewerMode === 'source' && !editing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftContent(activeDoc.content);
+                        setEditing(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-primary/50 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary"
+                    >
+                      <Edit3 className="h-3 w-3" /> Edit
+                    </button>
+                  )}
+                  {!readOnly && editing && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveInline()}
+                        className="inline-flex items-center gap-1 rounded bg-positive px-2.5 py-1 text-[11px] font-semibold text-white"
+                      >
+                        <Save className="h-3 w-3" /> Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftContent(activeDoc.content);
+                          setEditing(false);
+                        }}
+                        className="rounded border border-borderc bg-surface px-2 py-1 text-[11px] font-medium text-muted"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => onOpenInStudio(activeDoc)}
-                    className="inline-flex items-center gap-1 rounded bg-positive px-2.5 py-1 text-[11px] font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-[11px] font-semibold text-white dark:text-slate-950"
                   >
-                    <FileCode2 className="h-3 w-3" /> Open in Studio
+                    <FileCode2 className="h-3 w-3" /> Open in LM-Studio
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       activeDoc.format === 'latex'
-                        ? downloadLatex(activeDoc.content, activeDoc.filename)
-                        : downloadMarkdown(activeDoc.content, activeDoc.filename)
+                        ? downloadLatex(liveContent, activeDoc.filename)
+                        : downloadMarkdown(liveContent, activeDoc.filename)
                     }
                     className="rounded border border-borderc bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-primary"
                   >
@@ -250,7 +313,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() =>
                       downloadPdfFromText(
                         activeDoc.title,
-                        activeDoc.content,
+                        liveContent,
                         `${activeDoc.filename.replace(/\.(md|tex)$/i, '')}.pdf`
                       )
                     }
@@ -263,7 +326,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() =>
                       void downloadDocxFromText(
                         activeDoc.title,
-                        activeDoc.content,
+                        liveContent,
                         `${activeDoc.filename.replace(/\.(md|tex)$/i, '')}.docx`
                       )
                     }
@@ -275,11 +338,29 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
 
               <div className="max-h-[64vh] overflow-auto p-4 bg-slate-200/60 dark:bg-slate-950/60">
-                {viewerMode === 'source' && (
-                  <pre className="rounded-lg border border-borderc bg-surface p-4 font-mono text-xs text-ink whitespace-pre-wrap leading-relaxed">
-                    {activeDoc.content}
-                  </pre>
-                )}
+                {viewerMode === 'source' &&
+                  (editing && !readOnly ? (
+                    <textarea
+                      autoFocus
+                      value={draftContent}
+                      onChange={(e) => setDraftContent(e.target.value)}
+                      spellCheck={false}
+                      className="w-full min-h-[54vh] rounded-lg border border-primary/50 bg-surface p-4 font-mono text-xs text-ink leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                  ) : (
+                    <pre
+                      onDoubleClick={() => {
+                        if (!readOnly) {
+                          setDraftContent(activeDoc.content);
+                          setEditing(true);
+                        }
+                      }}
+                      title={readOnly ? undefined : 'Double-click or press Edit to modify'}
+                      className="rounded-lg border border-borderc bg-surface p-4 font-mono text-xs text-ink whitespace-pre-wrap leading-relaxed"
+                    >
+                      {activeDoc.content}
+                    </pre>
+                  ))}
                 {viewerMode === 'pdf' && (
                   <div className="mclm-paper-sheet mx-auto max-w-[700px] p-8">
                     <div className="text-center border-b border-slate-200 pb-3 mb-4">
@@ -312,7 +393,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
           ) : (
             <div className="mclm-card p-10 text-center text-xs text-muted">
-              Select a document from the Library to view and download.
+              Select a document from the Library to view, edit, and download.
             </div>
           )}
         </div>

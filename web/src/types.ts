@@ -125,12 +125,18 @@ export interface StudioFile {
   updatedAt: string;
 }
 
+export type PaperTemplate = 'ieee' | 'springer' | 'acl';
+
 export interface LiteratureDraft {
   id: string;
   trackId: string;
   title: string;
   subtitle: string;
   author: string;
+  affiliation?: string;
+  email?: string;
+  keywords?: string;
+  template?: PaperTemplate;
   targetVenue: string;
   paperIds: string[];
   surveyIds: string[];

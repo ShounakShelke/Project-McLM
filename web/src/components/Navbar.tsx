@@ -32,7 +32,7 @@ interface NavbarProps {
 
 const NAV_ITEMS: Array<{ mode: AppMode; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
   { mode: 'research', label: 'Research', shortLabel: 'Research', icon: FlaskConical },
-  { mode: 'studio', label: 'Overleaf Studio', shortLabel: 'Studio', icon: FileCode2 },
+  { mode: 'studio', label: 'LM-Studio', shortLabel: 'LM-Studio', icon: FileCode2 },
   { mode: 'library', label: 'Library', shortLabel: 'Library', icon: Library },
   { mode: 'journal', label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
 ];

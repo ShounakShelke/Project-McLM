@@ -45,7 +45,6 @@ interface ResearchViewProps {
   onSaveDraft: (draft: LiteratureDraft) => Promise<void>;
   onDeleteDraft: (id: string) => Promise<void>;
   onOpenDraftInStudio: (draft: LiteratureDraft) => void;
-  onSeedTrack1Pack: () => Promise<void>;
 }
 
 const SURVEY_STATUSES: SurveyStatus[] = ['To Read', 'Reading', 'Summarized'];
@@ -91,10 +90,8 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   onSaveDraft,
   onDeleteDraft,
   onOpenDraftInStudio,
-  onSeedTrack1Pack,
 }) => {
   const [subTab, setSubTab] = useState<ResearchSubTab>('tracks');
-  const [seedingPack, setSeedingPack] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string>('all');
 
   // Track modal
@@ -337,7 +334,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Lit Pipeline
+            LIT-Writer
             <span className="ml-1 rounded-full bg-black/15 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
               {drafts.length}
             </span>
@@ -348,22 +345,6 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             {subTab === 'tracks' ? (
               <>
-                <button
-                  type="button"
-                  disabled={seedingPack}
-                  onClick={async () => {
-                    setSeedingPack(true);
-                    try {
-                      await onSeedTrack1Pack();
-                    } finally {
-                      setSeedingPack(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-positive/50 bg-positive/10 px-3 py-1.5 text-xs font-semibold text-positive hover:bg-positive/20 disabled:opacity-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {seedingPack ? 'Syncing...' : 'Sync Track-1 2025–2026 Pack (30 + 3)'}
-                </button>
                 <button
                   type="button"
                   onClick={() => openTrackModal()}

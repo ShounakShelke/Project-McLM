@@ -220,3 +220,149 @@ html.dark {
   border-radius: 3px;
   color: #0f172a;
 }
+
+/* ============================================================================
+ * Template Styles: IEEE Conference (IEEEtran) & Springer Nature (sn-jnl)
+ * ============================================================================ */
+
+/* IEEE Conference — Two-column, centered Roman headings, bold-italic Abstract— */
+.mclm-template-ieee .mclm-paper-title {
+  font-family: 'Times New Roman', Times, Georgia, serif;
+  font-size: 20px;
+  font-weight: 400;
+  color: #000000;
+  letter-spacing: 0;
+  line-height: 1.18;
+}
+.mclm-template-ieee .mclm-paper-author {
+  font-family: 'Times New Roman', Times, Georgia, serif;
+  font-size: 10.5px;
+  color: #111827;
+}
+.mclm-template-ieee .mclm-ieee-abstract {
+  font-size: 9.3px;
+  text-align: justify;
+  line-height: 1.38;
+  margin: 0 0 8px;
+}
+.mclm-template-ieee .mclm-paper-body {
+  counter-reset: ieee-sec ieee-sub;
+}
+.mclm-template-ieee .mclm-paper-body .tex-h1 {
+  font-family: 'Times New Roman', Times, Georgia, serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: center;
+  border-bottom: none;
+  margin: 12px 0 5px;
+  letter-spacing: 0.04em;
+  counter-increment: ieee-sec;
+  counter-reset: ieee-sub;
+}
+.mclm-template-ieee .mclm-paper-body .tex-h1::before {
+  content: counter(ieee-sec, upper-roman) ". ";
+}
+.mclm-template-ieee .mclm-paper-body .tex-h2 {
+  font-family: 'Times New Roman', Times, Georgia, serif;
+  font-size: 10px;
+  font-weight: 400;
+  font-style: italic;
+  margin: 8px 0 3px;
+  counter-increment: ieee-sub;
+}
+.mclm-template-ieee .mclm-paper-body .tex-h2::before {
+  content: counter(ieee-sub, upper-alpha) ". ";
+}
+.mclm-template-ieee .mclm-paper-body .tex-p {
+  font-size: 9.8px;
+  text-indent: 14px;
+  margin: 0 0 5px;
+}
+.mclm-template-ieee .mclm-paper-body .tex-table th {
+  border-top: 1.5px solid #000000;
+  border-bottom: 1px solid #000000;
+  background: transparent;
+  font-family: 'Times New Roman', Times, Georgia, serif;
+}
+
+/* Springer Nature (sn-jnl) — Single-column, numbered 1 / 1.1 / 1.1.1, serif */
+.mclm-template-springer {
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #111111;
+}
+.mclm-template-springer .mclm-paper-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 20px;
+  font-weight: 400;
+  color: #111111;
+  line-height: 1.25;
+}
+.mclm-template-springer .mclm-springer-abstract {
+  margin: 12px 24px 10px;
+  font-size: 9.6px;
+  text-align: justify;
+  line-height: 1.48;
+  color: #1f2937;
+}
+.mclm-template-springer .mclm-springer-keywords {
+  margin: 0 24px 16px;
+  font-size: 9.2px;
+  color: #111827;
+}
+.mclm-template-springer .mclm-paper-body {
+  counter-reset: sn-sec sn-sub sn-subsub;
+}
+.mclm-template-springer .mclm-paper-body .tex-h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: none;
+  margin: 16px 0 6px;
+  color: #000000;
+  counter-increment: sn-sec;
+  counter-reset: sn-sub;
+}
+.mclm-template-springer .mclm-paper-body .tex-h1::before {
+  content: counter(sn-sec) "   ";
+}
+.mclm-template-springer .mclm-paper-body .tex-h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11px;
+  font-weight: 700;
+  margin: 11px 0 4px;
+  color: #000000;
+  counter-increment: sn-sub;
+  counter-reset: sn-subsub;
+}
+.mclm-template-springer .mclm-paper-body .tex-h2::before {
+  content: counter(sn-sec) "." counter(sn-sub) "   ";
+}
+.mclm-template-springer .mclm-paper-body .tex-h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 10.2px;
+  font-weight: 700;
+  font-style: normal;
+  margin: 8px 0 3px;
+  color: #000000;
+  counter-increment: sn-subsub;
+}
+.mclm-template-springer .mclm-paper-body .tex-h3::before {
+  content: counter(sn-sec) "." counter(sn-sub) "." counter(sn-subsub) "   ";
+}
+.mclm-template-springer .mclm-paper-body .tex-p {
+  font-size: 10.2px;
+  line-height: 1.5;
+  margin: 0 0 7px;
+}
+.mclm-template-springer .mclm-paper-body .tex-table th {
+  border-top: 1.5px solid #000000;
+  border-bottom: 1px solid #000000;
+  background: transparent;
+}
+.mclm-template-springer .mclm-paper-body .tex-table td {
+  border-bottom: none;
+}
+.mclm-template-springer .mclm-paper-body .tex-table tr:last-child td {
+  border-bottom: 1.5px solid #000000;
+}

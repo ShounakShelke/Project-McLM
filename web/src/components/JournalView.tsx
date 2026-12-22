@@ -30,7 +30,6 @@ interface JournalViewProps {
   readOnly?: boolean;
   onSaveEntry: (entry: JournalEntry) => Promise<void>;
   onDeleteEntry: (id: string) => Promise<void>;
-  onSeedDecJournals?: () => Promise<void>;
 }
 
 function normalizeTag(raw: string): string {
@@ -72,7 +71,6 @@ export const JournalView: React.FC<JournalViewProps> = ({
   readOnly = false,
   onSaveEntry,
   onDeleteEntry,
-  onSeedDecJournals,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string>('all');
@@ -383,15 +381,6 @@ export const JournalView: React.FC<JournalViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!readOnly && onSeedDecJournals && (
-              <button
-                type="button"
-                onClick={() => void onSeedDecJournals()}
-                className="rounded-lg border border-positive/50 bg-positive/10 px-2.5 py-1.5 text-xs font-semibold text-positive hover:bg-positive/20"
-              >
-                Sync Dec 20–22 Logs
-              </button>
-            )}
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}

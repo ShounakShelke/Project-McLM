@@ -145,6 +145,20 @@ export const App: React.FC = () => {
     if (!sessionRole) return;
     if (sessionRole === 'shounak') {
       await supabase.auth.getSession();
+      try {
+        savePaperMetaOverlay(TRACK1_PAPERS_2025_2026);
+        for (const p of TRACK1_PAPERS_2025_2026) {
+          await putPaper(p);
+        }
+        for (const s of TRACK1_SURVEYS_2025_2026) {
+          await putSurvey(s);
+        }
+        for (const j of TRACK1_JOURNALS_DEC_2026) {
+          await putJournalEntry(j);
+        }
+      } catch {
+        // Continue with workspace refresh even if a single row fails
+      }
     }
     await refreshWorkspace(true);
   }, [sessionRole, refreshWorkspace]);
@@ -513,28 +527,8 @@ export const App: React.FC = () => {
     handleModeChange('studio');
   };
 
-  const handleSeedTrack1Pack = async () => {
-    if (!isAdmin) return;
-    await runMutation(async () => {
-      savePaperMetaOverlay(TRACK1_PAPERS_2025_2026);
-      for (const p of TRACK1_PAPERS_2025_2026) {
-        await putPaper(p);
-      }
-      for (const s of TRACK1_SURVEYS_2025_2026) {
-        await putSurvey(s);
-      }
-      await refreshWorkspace(true);
-    });
-  };
-
-  const handleSeedDecJournals = async () => {
-    if (!isAdmin) return;
-    await runMutation(async () => {
-      for (const entry of TRACK1_JOURNALS_DEC_2026) {
-        await putJournalEntry(entry);
-      }
-      await refreshWorkspace(true);
-    });
+  const handleOpenLitWriter = () => {
+    handleModeChange('research');
   };
 
   if (!authReady) {
@@ -641,7 +635,6 @@ export const App: React.FC = () => {
             onSaveDraft={handleSaveDraft}
             onDeleteDraft={handleDeleteDraft}
             onOpenDraftInStudio={handleOpenDraftInStudio}
-            onSeedTrack1Pack={handleSeedTrack1Pack}
           />
         ) : mode === 'studio' ? (
           <OverleafStudioView
@@ -652,7 +645,9 @@ export const App: React.FC = () => {
             readOnly={!isAdmin}
             onSelectDraft={setActiveDraftId}
             onSaveDraft={handleSaveDraft}
+            onDeleteDraft={handleDeleteDraft}
             onSaveToLibrary={handleSaveLibraryDoc}
+            onOpenLitWriter={handleOpenLitWriter}
           />
         ) : mode === 'library' ? (
           <LibraryView
@@ -668,7 +663,6 @@ export const App: React.FC = () => {
             readOnly={!isAdmin}
             onSaveEntry={handleSaveJournal}
             onDeleteEntry={handleDeleteJournal}
-            onSeedDecJournals={handleSeedDecJournals}
           />
         )}
       </main>
