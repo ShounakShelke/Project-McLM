@@ -1,87 +1,114 @@
-# Project McLM (`MachLearningModel-v1.0.1`)
+# Project McLM (`v2.0`)
 
-**A Zero-Backend NLP/LLM Research Workspace, Experiment Tracker, & Track 1 Hallucination Auditing Pipeline**  
+**A Zero-Backend Research Workspace, Academic Writing Studio (`LM-Studio`), Document Library, & Experiment Journal**  
 Made with ♥ by **Shounak Shelke**
 
 ---
 
 ## Table of Contents
-1. [The Core Idea & Design Philosophy](#1-the-core-idea--design-philosophy)
-2. [System Architecture](#2-system-architecture)
-3. [Repository Structure](#3-repository-structure)
-4. [Track 1 ML Pipeline Architecture (`track1-colab/`)](#4-track-1-ml-pipeline-architecture-track1-colab)
-5. [End-to-End Demo Walkthrough](#5-end-to-end-demo-walkthrough)
-6. [Quick Command Reference (`run.sh`)](#6-quick-command-reference-runsh)
+1. [Overview & Core Philosophy](#1-overview--core-philosophy)
+2. [Key Features](#2-key-features)
+3. [System Architecture](#3-system-architecture)
+4. [Database Schema (Supabase Postgres & SQLite Backup)](#4-database-schema-supabase-postgres--sqlite-backup)
+5. [Repository Structure](#5-repository-structure)
+6. [Tech Stack](#6-tech-stack)
+7. [Quick Start & Deployment](#7-quick-start--deployment)
 
 ---
 
-## 1. The Core Idea & Design Philosophy
+## 1. Overview & Core Philosophy
 
-Academic and applied ML research usually breaks across disconnected tools: arXiv PDFs in browser tabs, notes in Notion/Obsidian, experiment logs on local drives, Colab notebooks on Google Drive, and raw metrics trapped in terminal output.
+**Project McLM** unifies academic research tracking, structured literature synthesis, LaTeX/Markdown manuscript authoring, document archiving, and daily experiment journaling into a single **static React SPA** powered by **Supabase** — with **no custom backend server** and **no external paid LLM APIs**.
 
-**Project McLM** unifies the entire research lifecycle into one **zero-backend monorepo** designed around three practical constraints:
-
-1. **Static Frontend + Supabase Cloud Persistence (`web/`)**:
-   - No custom backend server to host: the Vite React SPA deploys statically and persists all records, images, and audio recordings directly to **Supabase Postgres + Supabase Storage + Supabase Auth** (with **Row-Level Security** enforcing read-only `Guest` access vs. authenticated `Admin` writes), alongside portable **`.json`** and **`.sqlite`** (`sql.js` WebAssembly) exports.
-2. **Compute Split (MacBook Air M5 vs. Google Colab T4)**:
-   - Local laptop (`<50 GB` free disk) is reserved for UI development, writing code, and `<60s` 32-sample `--dry_run` pipeline checks.
-   - Heavy 1B–3B LLM experiments (`Qwen/Qwen2.5-1.5B-Instruct` 4-bit NF4, `DeBERTa-v3-small`, 500-sample multi-seed runs) execute on **Google Colab T4 / Kaggle T4** and persist artifacts to **Google Drive** (`/content/drive/MyDrive/McLM_Research/track1/`).
-   - Colab outputs a single **`benchmark_results.json`** bridge file that imports directly into **Project McLM** to render interactive Recharts graphs and statistical significance tables.
-3. **Shareable Two-Profile Access Gate**:
-   - Designed like a two-user workstation for sharing safely:
-     - **Shounak Shelke (Admin)**: Login-gated (`sessionStorage` per session) with full CRUD, media uploads, voice recording, JSON/SQLite backup & restore.
-     - **Guest (Read-Only)**: One-click entry with strictly enforced view-only permissions across every track, paper, chart, survey, and journal entry.
+- **100% Static Deployment:** Builds to static assets (`web/dist`) for GitHub Pages (`https://shounakshelke.github.io/Project-McLM/`) or Vercel.
+- **Role-Based Access Control (RBAC):**
+  - **Admin (`shounak`):** Authenticated via Supabase Auth (`app_metadata.role = 'admin'`) with full Create, Read, Update, Delete (CRUD) permissions, inline editing, backups, and cloud sync.
+  - **Guest (`guest`):** One-click read-only access to browse tracks, papers, surveys, benchmarks, `LM-Studio` previews, `Library` documents, and downloads without any write capabilities.
+- **Unified Topbar Sync:** A single topbar **Sync** action refreshes workspace data from Supabase (with hourly auto-sync during active Admin sessions).
+- **Theme System:** Seamless **General Light** (`#F8F9FA` / `#B7202E`) and **Studio Dark** (`#0B0F17` / `#38BDF8`) modes over a `26px` architectural grid background, using `Space Grotesk`, `Plus Jakarta Sans`, and `JetBrains Mono`.
 
 ---
 
-## 2. System Architecture
+## 2. Key Features
 
-### High-Level Architecture Diagram
+### Research Workspace (`Research`)
+- **Horizontal Scrollable Tracks Row:** `RESEARCH TRACKS` displays as a smooth, wrap-around scrollable horizontal strip with left/right navigation arrows and Admin `◀` / `▶` rearrange controls (persisted by `sort_order`).
+- **Dynamic Papers Grid:** Clicking any track filters the responsive papers grid below; `Show All` restores all items.
+- **Paper Detail & Benchmark Dashboard:** Stores links, notes, structured metadata, and interactive Recharts benchmark comparisons imported from JSON (`benchmark_results.json`).
+- **Literature Surveys Hub:** Manages survey references, statuses (`To Read`, `Reading`, `Summarized`), Zotero keys, and notes.
+- **`LIT-Writer`:** Clean 3-step client-side draft builder (select source papers → choose **IEEE / Springer Nature / ACL** format → create & launch directly into `LM-Studio`). Supports `.md`, `.tex`, `.bib`, `.csv`, `.pdf`, and `.docx` exports.
+
+### Academic Writing Environment (`LM-Studio`)
+- **3-Pane Split Layout:** Collapsible **File Tree + Auto-Parsed Outline** (left), **Code Editor** with decoupled local state and debounced auto-save/preview (center), and **Live A4 Preview** with KaTeX math, zoom controls, and lint warnings (right).
+- **Authentic Academic Templates:**
+  - **IEEE Conference (2-Column):** Centered title/author block, bold-italic `Abstract—` and `Index Terms—`, Roman numeral centered section headings (`I.`, `A.`).
+  - **Springer Nature (1-Column):** Centered serif title, superscript affiliations/email, centered `Abstract`, `Keywords:`, numbered `1 / 1.1 / 1.1.1` headings, and `booktabs` tables.
+  - **ACL / Standard (2-Column):** Classic conference article layout.
+- **Full Draft & File CRUD (Admin):** Create, edit metadata (title, authors, affiliation, email, keywords, template), delete drafts, add/remove project files, insert citations (`\cite{}`), and snapshot directly to the **Library**.
+- **Client-Side Exports:** Instant browser-side downloads for **`.pdf`** (`jsPDF`), **`.docx`** (`docx`), and **`.tex`**.
+
+### Document Vault (`Library`)
+- **Multi-Format Viewer:** Switch between **`Source / Edit`**, **`PDF Preview`**, and **`DOCX Preview`**.
+- **Live Inline Editing (Admin):** Edit any Markdown or LaTeX document directly by typing in the viewer (via **Edit** button or double-click) with **Save** / **Cancel** and live-updating PDF/DOCX previews.
+- **Import & Export:** Import local `.md`/`.tex` files and export any document as `.md`, `.tex`, `.pdf`, or `.docx`.
+
+### Experiment Log (`Journal`)
+- Chronological study & experiment logs with Markdown support, structured fields (`Problem`, `Solution`, `Future Note`), step-identifying hashtags (e.g., `#step-01-baseline`), clipboard image paste/uploads, and `MediaRecorder` voice memos stored in Supabase Storage.
+
+### Backup & Portability (`BackupDrawer`)
+- Admin-only export/import of the workspace as **`.json`** snapshots or in-browser compiled **`.sqlite`** databases via `sql.js` WebAssembly.
+
+---
+
+## 3. System Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Client["Browser Client (Static SPA — React + TypeScript + Vite)"]
-        Gate["Single-Session Profile Gate\n(Shounak Shelke Admin vs. Read-Only Guest)"]
-        Gate -->|"Admin (Supabase Auth)"| AppShell["App Shell + Notebook Grid UI\n(General Light / Studio Dark)"]
-        Gate -->|"Guest (Read-Only Anon)"| AppShell
+    subgraph Client["Static SPA (React 19 + TypeScript + Vite 6)"]
+        Auth["Session Gate\n(Admin Auth vs. Read-Only Guest)"]
+        Nav["Navbar\nResearch | LM-Studio | Library | Journal | Single Sync | Theme"]
+        Auth --> Nav
 
-        AppShell -->|"Mode Switcher"| Research["Research Mode\nTracks & Papers + Surveys Hub"]
-        AppShell -->|"Mode Switcher"| Journal["Journal Mode\nMarkdown + Images + Voice Notes + Dynamic Tags"]
-        AppShell -->|"Admin Only"| Backup["Backup Drawer\n.json & .sqlite (sql.js WASM)"]
+        Nav --> Res["Research\nHorizontal Tracks + Papers Grid + Surveys + LIT-Writer"]
+        Nav --> Studio["LM-Studio\n3-Pane Editor + IEEE/Springer/ACL Live Preview"]
+        Nav --> Lib["Library\nInline Edit + Source / PDF / DOCX Preview"]
+        Nav --> Jrn["Journal\nLogs + Step Hashtags + Images + Audio"]
+        Nav --> Bkp["Backup Drawer\n.json & .sqlite (sql.js WASM)"]
 
-        Research --> PaperPage["Paper Detail & Benchmark Dashboard\n(Recharts + Seed Mean ± Std + p-value)"]
-        Research <--> Supa[("Supabase Postgres + RLS\ntracks | papers | surveys | journal_entries")]
-        Journal <--> Supa
-        Journal <--> Media[("Supabase Storage\nmclm-media bucket")]
-        Backup <--> Supa
-        Backup <-->|"sql-wasm-browser.wasm"| SQLite[("SQLite .sqlite File\nTables: research_records, journal_entries")]
+        Studio --> Exp["Client-Side Exporters\nKaTeX · jsPDF · docx · file-saver"]
+        Lib --> Exp
+        Res -->|"Create & Open"| Studio
     end
 
-    subgraph Colab["All-in-One Colab T4 Notebook (track1-colab/track1_hallucination_resurrection.ipynb)"]
-        Audit["Cell 3 (Mod A): Dataset Loader & Audit\nUploaded JSONL or HF 500 -> audited_eval.jsonl"]
-        Baseline["Cell 4 (Step 1): FactSelfCheck Baseline\nQwen2.5-1.5B (NF4) + Triples + MiniLM + NLI\n-> error_analysis_baseline.csv"]
-        Hybrid["Cell 5 (Mod B): Hybrid Verifier\nLogit Entropy + Top-2 Margin + DeBERTa (5-fold CV)"]
-        Stats["Cell 6 (Step 3): Multi-Seed Stats\nSeeds [42, 101, 2026] + 1,000-iter Paired Bootstrap"]
-
-        Audit --> Baseline --> Hybrid --> Stats
-        Stats --> Drive[("Colab / Optional Google Drive\nbenchmark_results.json")]
+    subgraph Cloud["Supabase (Postgres + RLS + Storage + Auth)"]
+        DB[("Postgres Tables\ntracks · papers · surveys\njournal_entries\nliterature_drafts · library_documents")]
+        Bucket[("Storage Bucket\nmclm-media (images/audio)")]
     end
 
-    Drive -->|"Import benchmark_results.json"| PaperPage
+    Client <-->|"RLS: Public SELECT / Admin WRITE"| DB
+    Jrn <--> Bucket
+    Studio -.->|"localStorage fallback if v2 tables not migrated"| Local[("Browser localStorage")]
+    Lib -.->|"localStorage fallback"| Local
 ```
 
-### Frontend Data & Persistence Layers (`web/src/`)
+---
 
-| Layer | Module | Responsibility |
+## 4. Database Schema (Supabase Postgres & SQLite Backup)
+
+### Primary Tables (`Supabase Postgres` with Row-Level Security)
+
+| Table | Purpose | RLS Policy |
 | :--- | :--- | :--- |
-| **Session Gate** | `components/LoginPage.tsx`, `App.tsx` | Single-session auth via `supabase.auth` (`sessionStorage`) and `app_metadata.role = 'admin'`. Enforces read-only guardrails in UI & Postgres RLS when `role === 'guest'`. |
-| **Supabase Data Layer** | `storage/supabaseClient.ts`, `storage/db.ts` | Persistent Postgres tables (`tracks`, `papers`, `surveys`, `journal_entries`) + `mclm-media` Storage bucket for screenshots and audio clips. |
-| **Backup Engine** | `storage/backup.ts`, `components/BackupDrawer.tsx` | Exports/imports full `.json` snapshots and `.sqlite` databases compiled in-browser via `sql.js` WebAssembly (`research_records` and `journal_entries` tables). |
-| **Research Mode** | `components/ResearchView.tsx`, `PaperDetailView.tsx`, `BenchmarkDashboard.tsx` | Full optional-field CRUD for Tracks, Papers, External Redirects (Colab/Drive/GitHub/Overleaf), Markdown notes, Literature Surveys Hub, and Recharts benchmark comparisons. |
-| **Journal Mode** | `components/JournalView.tsx` | Isolated study & experiment log supporting Markdown, clipboard image paste (`Cmd+V`/`Ctrl+V`), file upload, `MediaRecorder` voice notes with inline playback, and dynamic user-created tags. |
-| **Theme & Layout** | `index.css`, `components/McLMLogo.tsx`, `components/Navbar.tsx` | `Astryx` / `Space Grotesk` headings, `Google Sans` / `Plus Jakarta Sans` body, `JetBrains Mono` metrics, `26px` square-grid notebook background, **General Light** & **Studio Dark** themes. |
+| `public.tracks` | Research tracks (`id`, `name`, `description`, `is_active`, `sort_order`, `created_at`) | Public `SELECT` · Admin write |
+| `public.papers` | Paper records (`id`, `track_id`, `code`, `title`, `status`, `target_venue`, URLs, `dataset_notes`, `methodology_notes`, `links` jsonb, `benchmark` jsonb, `updated_at`) | Public `SELECT` · Admin write |
+| `public.surveys` | Literature survey entries (`id`, `track_id`, `title`, `url`, `status`, `zotero_key`, `takeaways`, `updated_at`) | Public `SELECT` · Admin write |
+| `public.journal_entries` | Experiment logs (`id`, `title`, `timestamp`, `notes`, `problem`, `solution`, `future_note`, `tags` jsonb, `images` jsonb, `audio_notes` jsonb, `links` jsonb, `updated_at`) | Public `SELECT` · Admin write |
+| `public.literature_drafts` *(v2.0)* | `LM-Studio` & `LIT-Writer` multi-file projects (`id`, `track_id`, `title`, `subtitle`, `author`, `target_venue`, `paper_ids` jsonb, `survey_ids` jsonb, `markdown_content`, `latex_content`, `bibtex_content`, `files` jsonb, `layout_mode`, `status`, `tags` jsonb, `created_at`, `updated_at`) | Public `SELECT` · Admin write |
+| `public.library_documents` *(v2.0)* | `Library` documents (`id`, `track_id`, `filename`, `title`, `category`, `format`, `content`, `tags` jsonb, `summary`, `created_at`, `updated_at`) | Public `SELECT` · Admin write |
 
-### SQLite Backup Schema (`sql.js`)
+To provision the v2.0 tables (`literature_drafts` and `library_documents`) with RLS policies, run [`web/supabase_migration_v2.sql`](web/supabase_migration_v2.sql) in your Supabase SQL Editor. Until migrated, the frontend seamlessly falls back to browser `localStorage` for those two tables.
+
+### Local SQLite Backup Schema (`sql.js` WebAssembly)
 
 ```sql
 CREATE TABLE research_records (
@@ -109,152 +136,63 @@ CREATE TABLE journal_entries (
 
 ---
 
-## 3. Repository Structure
+## 5. Repository Structure
 
 ```text
 Project McLM/
-├── .gitignore
-├── README.md                            # Project Idea, Architecture & Demo Guide
-├── assets/
-│   └── mclm-demo.webm                   # Full walkthrough demo video (theme-adaptive captions)
-├── demo.md                              # Focused local walkthrough checklist
-├── notebooks/                           # Core DL (12 foundational paper testing notebooks)
-│   └── README.md                        # Index mapping DL-01..DL-12 notebooks to GitHub/Colab
-├── paper-orchestra-demo/                # Sample PaperOrchestra raw-materials bundle
-│   └── raw_materials/
-│       └── idea.md                      # Track 1 Paper-1 demo export for LaTeX drafting
-├── run.sh                               # Web dev & build runner (web | build)
-├── web/                                 # Zero-Backend React + TS + Vite Portal
-│   ├── public/
-│   │   ├── sql-wasm.wasm                # SQLite WebAssembly runtime
-│   │   └── sql-wasm-browser.wasm
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── BackupDrawer.tsx
-│   │   │   ├── BenchmarkDashboard.tsx
-│   │   │   ├── ErrorBoundary.tsx
-│   │   │   ├── JournalView.tsx
-│   │   │   ├── LoginPage.tsx
-│   │   │   ├── MarkdownLite.tsx
-│   │   │   ├── McLMLogo.tsx
-│   │   │   ├── Navbar.tsx
-│   │   │   ├── PaperDetailView.tsx
-│   │   │   └── ResearchView.tsx
-│   │   ├── data/seed.ts                 # Pre-seeded Tracks 1–4, Papers, Surveys
-│   │   ├── storage/
-│   │   │   ├── backup.ts                # .json and sql.js .sqlite export/import
-│   │   │   ├── db.ts                    # Supabase Postgres + Storage CRUD
-│   │   │   └── supabaseClient.ts        # Supabase client (sessionStorage auth)
-│   │   ├── utils/helpers.ts
-│   │   ├── App.tsx
-│   │   ├── index.css                    # Notebook square-grid & Light/Dark variables
-│   │   └── types.ts
-│   ├── vercel.json                      # SPA fallback rewrites for Vercel
-│   └── vite.config.ts                   # Supports VITE_BASE_PATH for GitHub Pages
-└── track1-colab/                        # All-in-One Colab T4 Experiment Package
-    ├── track1_hallucination_resurrection.ipynb  # Self-contained Colab T4 notebook
-    ├── track1_dataset.jsonl             # Ready-to-upload HaluEval-format dataset
-    └── benchmark_results.json           # Preview JSON schema for McLM import
+├── .github/workflows/          # GitHub Pages CI/CD build & deploy
+├── notebooks/                  # Jupyter / Colab notebooks & README
+├── web/
+│   ├── supabase_migration_v2.sql   # v2.0 DDL + RLS migration
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── src/
+│       ├── App.tsx                 # Session gate, routing, unified sync
+│       ├── types.ts                # Core TypeScript domain types
+│       ├── index.css               # Theme tokens, grid bg, IEEE/Springer CSS
+│       ├── components/
+│       │   ├── Navbar.tsx          # 4-mode nav, single Sync, theme, RBAC badge
+│       │   ├── LoginPage.tsx       # Admin / Guest login gate
+│       │   ├── ResearchView.tsx    # Horizontal tracks row, papers grid, surveys
+│       │   ├── PaperDetailView.tsx # Paper editor & details
+│       │   ├── BenchmarkDashboard.tsx # Recharts visualizations & stats
+│       │   ├── LitSurveyPipeline.tsx  # LIT-Writer 3-step builder
+│       │   ├── OverleafStudioView.tsx # LM-Studio 3-pane editor & live preview
+│       │   ├── LibraryView.tsx     # Document vault with inline edit & previews
+│       │   ├── JournalView.tsx     # Daily logs, media, audio, hashtags
+│       │   └── BackupDrawer.tsx    # .json & .sqlite export/restore
+│       ├── storage/
+│       │   ├── supabaseClient.ts   # Supabase client & storage bucket config
+│       │   ├── db.ts               # Postgres CRUD + localStorage fallback
+│       │   └── backup.ts           # JSON & sql.js SQLite engine
+│       └── utils/
+│           ├── litSurveyEngine.ts  # Deterministic draft & BibTeX/CSV builder
+│           ├── latexRenderer.ts    # Client-side LaTeX/MD + KaTeX compiler
+│           └── documentExporters.ts # PDF, DOCX, MD, TEX, BIB, CSV, HTML export
+└── README.md
 ```
 
 ---
 
-## 4. Track 1 ML Pipeline Architecture (`track1-colab/`)
+## 6. Tech Stack
 
-Everything for Track 1 lives in a single self-contained Google Colab notebook ([track1_hallucination_resurrection.ipynb](./track1-colab/track1_hallucination_resurrection.ipynb)):
-
-1. **Optional Google Drive Mount (Cell 1)**:
-   - Toggle `USE_GOOGLE_DRIVE = True` to save outputs under `/content/drive/MyDrive/McLM_Research/track1/`, or keep `False` to run cleanly inside `/content/track1_outputs/` without Drive.
-2. **Dataset Loader & Mod A Audit (Cell 3)**:
-   - Supports either `DATASET_SOURCE = "uploaded"` (upload `track1_dataset.jsonl`) or `"huggingface"` (500-sample deterministic slice of `pminervini/HaluEval` / `truthful_qa`), with `DRY_RUN = True` (32 samples) for `<60s` smoke tests.
-   - Flags and removes exact/near-duplicate prompts, malformed prompts (short/encoding/HTML noise), and contradictory labels into `audited_eval.jsonl` + `audit_summary.json`.
-3. **Step 1 — Resurrect Baseline (Cell 4)**:
-   - Runs `Qwen/Qwen2.5-1.5B-Instruct` (4-bit NF4 on Colab T4) for **1 greedy + 3 stochastic (`temp=0.7`)** generations.
-   - Decomposes claims into atomic `(subject, relation, object)` triples and scores consistency using `sentence-transformers/all-MiniLM-L6-v2` cosine similarity + NLI entailment (`cross-encoder/nli-deberta-v3-small`).
-   - Exports the top 50 baseline errors to `error_analysis_baseline.csv`.
-4. **Step 2 — Controlled Modification Mod B (Cell 5)**:
-   - Captures token-level **predictive entropy** ($-\sum p \log p$) and **top-2 logit margin** ($z_{(1)} - z_{(2)}$) during greedy decoding, then combines them with triple-consistency and `microsoft/deberta-v3-small` alignment features via a **5-fold stratified CV** logistic meta-verifier.
-5. **Step 3 — Multi-Seed Stats, Plots & Frontend Bridge (Cells 6–7)**:
-   - Evaluates across seeds `[42, 101, 2026]`, computes AUROC, F1, Precision, Recall, latency (ms), and a **1,000-iteration paired bootstrap** $p$-value, renders a Colab Matplotlib chart, and exports `benchmark_results.json` (including dataset name, seeds, model, verifier, hardware, and audit counts) for direct import into **Project McLM**:
-     ```json
-     {
-       "paper_id": "track1-paper1",
-       "dataset": "HaluEval-QA-500 (Raw vs Audited)",
-       "seeds": [42, 101, 2026],
-       "model": "Qwen/Qwen2.5-1.5B-Instruct (4-bit NF4)",
-       "hardware": "Google Colab (Tesla T4)",
-       "samples_raw": 500,
-       "samples_audited": 482,
-       "samples_removed": 18,
-       "bootstrap_iterations": 1000,
-       "runs": [
-         { "name": "Baseline (FactSelfCheck Triple)", "auroc_mean": 0.0, "auroc_std": 0.0, "f1_mean": 0.0, "f1_std": 0.0, "precision": 0.0, "recall": 0.0, "latency_ms": 0.0 },
-         { "name": "Modified (Audited + Logit-Entropy + DeBERTa)", "auroc_mean": 0.0, "auroc_std": 0.0, "f1_mean": 0.0, "f1_std": 0.0, "precision": 0.0, "recall": 0.0, "latency_ms": 0.0, "p_value_vs_baseline": 0.0 }
-       ]
-     }
-     ```
+- **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3.4, Lucide React, Recharts
+- **Rendering & Exports:** KaTeX, `jsPDF`, `docx`, `file-saver`, `sql.js` (WebAssembly SQLite)
+- **Backend-as-a-Service:** Supabase (Postgres + Row-Level Security + Auth + Storage)
+- **Hosting:** GitHub Pages (static SPA via GitHub Actions)
 
 ---
 
-## 5. End-to-End Demo Walkthrough
-
-### Step A: Launch the Web Portal Locally
-```bash
-chmod +x run.sh
-./run.sh web
-```
-Open `http://localhost:5173`.
-
-### Step B: Test Two-Profile Session Auth
-1. On the Login screen, first click **Guest** → **Login as Guest** to verify that create/edit/delete/import/record/backup buttons are locked in strict Read-Only mode.
-2. Click **Sign Out** in the top-right navbar.
-3. Select **Shounak Shelke**, enter your Supabase Admin email & password, and sign in.
-
-### Step C: Explore Research Mode & Pre-Seeded Tracks
-1. Switch between **General Light** and **Studio Dark** in the navbar (notice the square-block notebook grid adapts to both themes).
-2. In **Research Mode → Tracks & Papers**, inspect Tracks 1–4:
-   - **Track 1 — LLM Hallucinations (Active)** → open **Paper-1 (`FactSelfCheck & Lightweight Hallucination Auditing`)**.
-   - **Core DL** (Track 3) → 12 foundational papers (`DL-01`–`DL-12`: Backpropagation → AlexNet → Dropout → Adam → BatchNorm → ResNet → Word2Vec → Seq2Seq → Bahdanau Attention → Attention Is All You Need → BERT → GPT-3), each linked directly to its runnable testing notebook in [`notebooks/`](./notebooks/README.md).
-   - Click **Edit Redirect URLs** to paste your live Google Colab notebook URL & Google Drive folder URL, then click **Save Changes**.
-3. Switch to the **Literature Surveys Hub** sub-tab to search across all tracks, filter by status (`To Read | Reading | Summarized`), and edit Zotero keys or takeaways.
-
-### Step D: Run Track 1 on Google Colab T4 & Bridge to Project McLM
-1. Upload `track1-colab/track1_hallucination_resurrection.ipynb` to Google Colab and select **Runtime → Change runtime type → T4 GPU**.
-2. Optionally upload `track1-colab/track1_dataset.jsonl` (and set `DATASET_SOURCE = "uploaded"`) or leave `"huggingface"` for the 500-sample HaluEval slice. Toggle `USE_GOOGLE_DRIVE = True` if you want outputs saved to Drive.
-3. Run all cells to generate and download `benchmark_results.json` (or test the dashboard right away with `track1-colab/benchmark_results.json`).
-
-Now return to **Paper-1** in Project McLM:
-1. Click **Import `benchmark_results.json`** under **Comparison & Benchmark Dashboard**.
-2. Select your downloaded `benchmark_results.json` (or `track1-colab/benchmark_results.json`).
-3. The Recharts grouped bar chart, Colab run metadata (Dataset, Seeds, Model, Verifier, Hardware, Audit counts), and comparison table populate automatically.
-
-### Step E: Test Journal Mode & Zero-Backend Backups
-1. Switch to **Journal Mode** via the top navbar pill switcher.
-2. Click **New Log Entry**:
-   - Add a title, Markdown notes, and custom tags (tags appear dynamically in the filter bar once added).
-   - Press `Cmd+V` / `Ctrl+V` inside the modal to paste a screenshot, or upload an image file.
-   - Click **Record Audio** to capture a voice memo via `MediaRecorder` and play it back inline.
-3. Click **Backup** in the navbar:
-   - Click **Export .json** and **Export .sqlite** (inspectable locally via `sqlite3 ~/Downloads/mclm-backup-*.sqlite ".tables"` showing `research_records` and `journal_entries`).
-
-### Step F: Export to PaperOrchestra for LaTeX Manuscript Drafting
-1. Open any paper (e.g. **Track 1 → Paper-1**) and click **Export PaperOrchestra** in the top action bar.
-2. Save the downloaded `*-paper-orchestra-materials.md` into a `raw_materials/` folder (or use the pre-built demo at `paper-orchestra-demo/raw_materials/idea.md`).
-3. From your local [PaperOrchestra](https://github.com/google-research/paper-orchestra) checkout (Python 3.11 + `.env` with `GEMINI_API_KEY` or `OPENAI_API_KEY` and `SEMANTIC_SCHOLAR_API_KEY`), run:
-   ```bash
-   python paper_writing_cli.py \
-     --raw_materials_dir "/Users/shounak17/Documents/Projects/Project McLM/paper-orchestra-demo/raw_materials" \
-     --latex_template_dir templates/cvpr2025 \
-     --output_dir ./outputs/track1-paper1 \
-     --use_plotting true
-   ```
-4. Upload the generated LaTeX draft and BibTeX to **Overleaf**, then link it back in **Paper-1 → Edit Redirect URLs**.
-
----
-
-## 6. Quick Command Reference (`run.sh`)
+## 7. Quick Start & Deployment
 
 ```bash
-./run.sh web       # Install web deps (if needed) and start Vite dev server
-./run.sh build     # Run tsc --noEmit and vite production build in web/
+# Install dependencies & run dev server
+cd web
+npm install
+npm run dev
+
+# Typecheck & production build
+npm run typecheck && npm run build
 ```
+
+Push to `main` to trigger automatic build and deployment via GitHub Actions to `https://shounakshelke.github.io/Project-McLM/`.
