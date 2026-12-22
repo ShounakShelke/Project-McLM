@@ -124,26 +124,35 @@ html.dark .mclm-a4-desk {
 }
 .mclm-paper-sheet {
   position: relative;
-  background: #ffffff;
-  color: #111827;
+  color-scheme: light;
+  background-color: #ffffff !important;
+  color: #111827 !important;
   font-family: Georgia, 'Times New Roman', serif;
   line-height: 1.5;
-  width: 210mm;
-  min-height: 297mm;
-  padding: 18mm 18mm 20mm 18mm;
-  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.1);
+  width: 794px; /* Exact A4 width at 96dpi (210mm) */
+  min-height: 1123px; /* Exact A4 height at 96dpi (297mm) */
+  padding: 56px 58px 64px 58px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(15, 23, 42, 0.14);
   border: 1px solid #cbd5e1;
   border-radius: 2px;
-  /* Visual A4 page-break rules every 297mm for multi-page manuscripts */
+  /* Pure solid white paper with crisp hairline page-break markers every 1123px (A4 height) */
   background-image: repeating-linear-gradient(
     to bottom,
     #ffffff 0px,
-    #ffffff calc(297mm - 12px),
-    #e2e8f0 calc(297mm - 12px),
-    #cbd5e1 calc(297mm - 10px),
-    #94a3b822 calc(297mm - 10px),
-    #94a3b822 297mm
+    #ffffff 1117px,
+    #cbd5e1 1117px,
+    #cbd5e1 1119px,
+    #e2e8f0 1119px,
+    #e2e8f0 1123px
   );
+}
+.mclm-paper-sheet p,
+.mclm-paper-sheet div,
+.mclm-paper-sheet span,
+.mclm-paper-sheet li,
+.mclm-paper-sheet td,
+.mclm-paper-sheet th {
+  color: inherit;
 }
 .mclm-a4-header {
   display: flex;

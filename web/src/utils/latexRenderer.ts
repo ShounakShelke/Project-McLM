@@ -47,9 +47,23 @@ function renderKatex(expr: string, displayMode: boolean): string {
   }
 }
 
+function unescapeTexText(s: string): string {
+  return s
+    .replace(/\\&/g, '&')
+    .replace(/\\%/g, '%')
+    .replace(/\\_/g, '_')
+    .replace(/\\#/g, '#')
+    .replace(/\\\$/g, '$')
+    .replace(/---/g, '—')
+    .replace(/--/g, '–')
+    .replace(/\\\s+/g, ' ')
+    .replace(/~/g, ' ')
+    .trim();
+}
+
 export function parseBibKeys(bibtex: string): Map<string, { num: number; title: string; author: string; year: string }> {
   const map = new Map<string, { num: number; title: string; author: string; year: string }>();
-  const entryRe = /@\w+\s*\{\s*([^,\s]+)\s*,([\s\S]*?)\n\}/g;
+  const entryRe = /@\w+\s*\{\s*([^,\s]+)\s*,([\s\S]*?)\r?\n?\}/g;
   let match: RegExpExecArray | null;
   let num = 1;
   while ((match = entryRe.exec(bibtex || '')) !== null) {
@@ -58,7 +72,9 @@ export function parseBibKeys(bibtex: string): Map<string, { num: number; title: 
     const title = body.match(/title\s*=\s*\{([^}]+)\}/i)?.[1] || key;
     const author = body.match(/author\s*=\s*\{([^}]+)\}/i)?.[1] || 'Author';
     const year = body.match(/year\s*=\s*\{([^}]+)\}/i)?.[1] || '';
-    map.set(key, { num: num++, title, author, year });
+    if (!map.has(key)) {
+      map.set(key, { num: num++, title, author, year });
+    }
   }
   return map;
 }
@@ -74,7 +90,7 @@ export function extractOutline(source: string, language: 'latex' | 'markdown' | 
       const m = line.match(re);
       if (m) {
         const level = m[1] === 'section' ? 1 : m[1] === 'subsection' ? 2 : 3;
-        out.push({ id: slugify(m[2], idx++), level, title: m[2].trim(), line: i + 1 });
+        out.push({ id: slugify(m[2], idx++), level, title: unescapeTexText(m[2]), line: i + 1 });
       }
     });
   } else if (language === 'markdown') {
@@ -89,35 +105,52 @@ export function extractOutline(source: string, language: 'latex' | 'markdown' | 
 }
 
 function inlineLatex(text: string, bibMap: Map<string, { num: number; title: string; author: string; year: string }>, warnings: LintWarning[], seenCites: Set<string>): string {
-  let out = escapeHtml(text);
+  // Replace inline math first using safe placeholders so escapeHtml won't corrupt LaTeX operators
+  const mathTokens: string[] = [];
+  let work = text.replace(/\$([^$\n]+)\$/g, (_, expr) => {
+    mathTokens.push(renderKatex(expr, false));
+    return `__MATH_${mathTokens.length - 1}__`;
+  });
 
-  // Inline math $...$
-  out = out.replace(/\$([^$\n]+)\$/g, (_, expr) => renderKatex(expr.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), false));
+  let out = escapeHtml(work);
 
-  // Basic formatting macros
-  out = out.replace(/\\textbf\{([^}]*)\}/g, '<strong>$1</strong>');
-  out = out.replace(/\\textit\{([^}]*)\}/g, '<em>$1</em>');
-  out = out.replace(/\\emph\{([^}]*)\}/g, '<em>$1</em>');
-  out = out.replace(/\\texttt\{([^}]*)\}/g, '<code class="mclm-tex-code">$1</code>');
-  out = out.replace(/\\operatorname\{([^}]*)\}/g, '<span class="italic">$1</span>');
+  // Typography & escaped chars
+  out = out.replace(/---/g, '—').replace(/--/g, '–');
+  out = out.replace(/\\&/g, '&amp;').replace(/\\%/g, '%').replace(/\\_/g, '_').replace(/\\#/g, '#').replace(/\\\$/g, '$');
+  out = out.replace(/\\ /g, ' ');
+  out = out.replace(/\\\\/g, '<br/>');
+
+  // Basic formatting macros (handle nested runs cleanly)
+  for (let pass = 0; pass < 2; pass++) {
+    out = out.replace(/\\textbf\{([^{}]*)\}/g, '<strong>$1</strong>');
+    out = out.replace(/\\textit\{([^{}]*)\}/g, '<em>$1</em>');
+    out = out.replace(/\\emph\{([^{}]*)\}/g, '<em>$1</em>');
+    out = out.replace(/\\texttt\{([^{}]*)\}/g, '<code class="mclm-tex-code">$1</code>');
+    out = out.replace(/\\operatorname\{([^{}]*)\}/g, '<span class="italic">$1</span>');
+  }
   out = out.replace(/\\href\{([^}]*)\}\{([^}]*)\}/g, '<a href="$1" target="_blank" rel="noreferrer" class="text-blue-700 underline">$2</a>');
   out = out.replace(/\\url\{([^}]*)\}/g, '<a href="$1" target="_blank" rel="noreferrer" class="text-blue-700 underline break-all">$1</a>');
-  out = out.replace(/\\&/g, '&amp;').replace(/\\%/g, '%').replace(/\\_/g, '_').replace(/\\#/g, '#').replace(/\\\$/g, '$');
 
   // Citations
   out = out.replace(/\\cite[tp]?\{([^}]+)\}/g, (_, keysRaw) => {
     const keys = String(keysRaw).split(',').map((k) => k.trim()).filter(Boolean);
     const nums = keys.map((k) => {
+      const alreadySeen = seenCites.has(k);
       seenCites.add(k);
       const entry = bibMap.get(k);
       if (!entry) {
-        warnings.push({ severity: 'warning', message: `Undefined citation key: \\cite{${k}}` });
+        if (!alreadySeen) {
+          warnings.push({ severity: 'warning', message: `Undefined citation key: \\cite{${k}}` });
+        }
         return `<span class="text-red-600 font-semibold">[?${escapeHtml(k)}]</span>`;
       }
       return `<a href="#bib-${escapeHtml(k)}" class="text-blue-800 hover:underline">[${entry.num}]</a>`;
     });
     return nums.join(', ');
   });
+
+  // Restore rendered KaTeX math
+  out = out.replace(/__MATH_(\d+)__/g, (_, i) => mathTokens[Number(i)] || '');
 
   return out;
 }
@@ -148,23 +181,36 @@ export function compileLatexToHtml(texSource: string, bibtex = ''): CompileResul
     });
   }
 
-  const title = texSource.match(/\\title\{([\s\S]*?)\}/)?.[1]?.replace(/\n/g, ' ').trim() || 'Untitled Research Paper';
-  const author =
+  const titleRaw = texSource.match(/\\title\{([\s\S]*?)\}/)?.[1]?.replace(/\n/g, ' ').trim() || 'Untitled Research Paper';
+  const title = unescapeTexText(titleRaw);
+  const authorRaw =
     texSource
       .match(/\\author\{([\s\S]*?)\}/)?.[1]
       ?.replace(/\\\\/g, ' · ')
       .replace(/\s+/g, ' ')
       .trim() || 'Shounak Shelke';
+  const author = unescapeTexText(authorRaw);
   const abstractRaw = texSource.match(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/)?.[1]?.trim() || '';
 
-  const docBody =
-    texSource.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/)?.[1] || texSource;
+  // Always isolate document body AND strip any leftover preamble commands even if \end{document} is missing
+  const beginIdx = texSource.search(/\\begin\{document\}/);
+  let docBody = beginIdx >= 0 ? texSource.slice(beginIdx) : texSource;
+  docBody = docBody
+    .replace(/\\begin\{document\}/g, '')
+    .replace(/\\end\{document\}[\s\S]*$/g, '')
+    .replace(/\\documentclass(?:\[[^\]]*\])?\{[^}]*\}/g, '')
+    .replace(/\\usepackage(?:\[[^\]]*\])?\{[^}]*\}/g, '')
+    .replace(/\\title\{[\s\S]*?\}/g, '')
+    .replace(/\\author\{[\s\S]*?\}/g, '')
+    .replace(/\\date\{[\s\S]*?\}/g, '');
 
   let body = docBody
     .replace(/\\maketitle/g, '')
     .replace(/\\begin\{abstract\}[\s\S]*?\\end\{abstract\}/g, '')
     .replace(/\\bibliographystyle\{[^}]+\}/g, '')
     .replace(/\\bibliography\{[^}]+\}/g, '')
+    .replace(/\\centering/g, '')
+    .replace(/\\small/g, '')
     .replace(/%.*$/gm, '');
 
   const htmlParts: string[] = [];
@@ -227,7 +273,7 @@ export function compileLatexToHtml(texSource: string, bibtex = ''): CompileResul
     const secMatch = b.match(/^\\(section|subsection|subsubsection)\*?\{([^}]+)\}([\s\S]*)$/);
     if (secMatch) {
       const level = secMatch[1] === 'section' ? 1 : secMatch[1] === 'subsection' ? 2 : 3;
-      const heading = secMatch[2].trim();
+      const heading = unescapeTexText(secMatch[2]);
       const id = slugify(heading, secIdx++);
       outline.push({ id, level, title: heading, line: 0 });
       const tag = level === 1 ? 'h2' : level === 2 ? 'h3' : 'h4';

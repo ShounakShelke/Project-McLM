@@ -67,7 +67,6 @@ function buildStarterTemplate(
 The abstract serves both as a general introduction to the topic and as a brief, non-technical summary of the main results and their implications. Summarize your hallucination detection problem, method, and key AUROC findings clearly.
 \\end{abstract}
 
-\\begin{document}
 \\section{Introduction}
 Large Language Models (LLMs) exhibit hallucinations that contradict source contexts or world facts. This work investigates uncertainty-aware fact-level verification for 4-bit quantized small LLMs \\cite{sawczyn2026factselfcheck}.
 
@@ -167,7 +166,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
 
   const [activeFileId, setActiveFileId] = useState<string>(activeDraft?.files[0]?.id || '');
   const [template, setTemplate] = useState<PaperTemplate>(activeDraft?.template || 'ieee');
-  const [zoom, setZoom] = useState(65);
+  const [zoom, setZoom] = useState(62);
   const [citeModalOpen, setCiteModalOpen] = useState(false);
   const [metaModalOpen, setMetaModalOpen] = useState(false);
   const [metaMode, setMetaMode] = useState<'create' | 'edit'>('create');
@@ -837,16 +836,20 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto p-5">
+            <div className="flex-1 overflow-auto p-4">
               <div
-                className="mx-auto flex justify-center"
-                style={{ width: `calc(210mm * ${zoom / 100})` }}
+                style={{
+                  width: `${Math.round(794 * (zoom / 100))}px`,
+                  margin: '0 auto',
+                  position: 'relative',
+                }}
               >
               <div
-                className={`mclm-paper-sheet mclm-template-${template} origin-top-left shrink-0`}
+                className={`mclm-paper-sheet mclm-template-${template}`}
                 style={{
                   transform: `scale(${zoom / 100})`,
-                  marginBottom: `calc(297mm * ${zoom / 100 - 1})`,
+                  transformOrigin: 'top left',
+                  marginBottom: `${Math.round(1123 * (zoom / 100 - 1))}px`,
                 }}
               >
                 <div className="mclm-a4-header">
