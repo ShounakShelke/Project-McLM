@@ -1,7 +1,7 @@
 {
   "name": "Project McLM — Research & Experiment Portal",
   "short_name": "McLM",
-  "description": "Mobile-friendly research paper tracker, benchmark dashboard, and experiment journal by Shounak Shelke.",
+  "description": "Research paper tracker, benchmark dashboard, LM-Studio document decoder, and library by Shounak Shelke.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

@@ -65,6 +65,14 @@ export function downloadPdfFromText(title: string, content: string, filename = '
       y += 6;
       continue;
     }
+    if (
+      /^\\(?:newpage|pagebreak|clearpage|cleardoublepage)\b/.test(line.trim()) ||
+      /^<!--\s*pagebreak\s*-->$/i.test(line.trim())
+    ) {
+      doc.addPage();
+      y = margin;
+      continue;
+    }
     const isH1 = line.startsWith('# ');
     const isH2 = line.startsWith('## ');
     const isH3 = line.startsWith('### ');
@@ -212,7 +220,7 @@ export function downloadStandaloneHtmlReport(
 <body>
 <div class="wrap">
   <h1>${title}</h1>
-  <div class="meta">Project McLM v2.0 · Standalone S1 Report · Shounak Shelke</div>
+  <div class="meta">Project McLM v2.1 · Standalone S1 Report · Shounak Shelke</div>
   ${renderedBodyHtml}
 </div>
 </body>

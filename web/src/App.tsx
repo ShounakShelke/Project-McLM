@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { BackupDrawer } from './components/BackupDrawer';
-import { JournalView } from './components/JournalView';
 import { LibraryView } from './components/LibraryView';
 import { LoginPage } from './components/LoginPage';
 import { Navbar } from './components/Navbar';
 import { OverleafStudioView } from './components/OverleafStudioView';
 import { ResearchView } from './components/ResearchView';
+import { WorkspaceSkeletonGrid } from './components/ui/MotionPrimitives';
 import { PRE_SEEDED_LIBRARY_DOCS } from './data/librarySeed';
-import { TRACK1_JOURNALS_DEC_2026 } from './data/track1JournalsDec2026';
 import {
   TRACK1_PAPERS_2025_2026,
   TRACK1_SURVEYS_2025_2026,
@@ -19,14 +19,12 @@ import {
   listLibraryDocuments,
   listLiteratureDrafts,
   loadPaperMetaOverlay,
-  putJournalEntry,
   putLibraryDocument,
   putLiteratureDraft,
   putPaper,
   putSurvey,
   putTrack,
   readLegacyIndexedDbWorkspace,
-  removeJournalEntry,
   removeLibraryDocument,
   removeLiteratureDraft,
   removePaper,
@@ -40,7 +38,6 @@ import {
 import { supabase } from './storage/supabaseClient';
 import type {
   AppMode,
-  JournalEntry,
   LibraryDocument,
   LiteratureDraft,
   Paper,
@@ -50,7 +47,10 @@ import type {
   Track,
   WorkspaceData,
 } from './types';
-import { synthesizeLiteratureDraft } from './utils/litSurveyEngine';
+import {
+  convertDecodedTextToLatex,
+  convertDecodedTextToMarkdown,
+} from './utils/documentDecoders';
 
 const GUEST_SESSION_KEY = 'mclm_guest_session';
 
@@ -62,12 +62,25 @@ function readGuestFlag(): boolean {
   }
 }
 
+function summarizeText(content: string): string {
+  const plain = content
+    .replace(/\\documentclass[\s\S]*?\\begin\{document\}/g, '')
+    .replace(/\\[a-zA-Z]+\*?(?:\[[^\]]*\])?/g, ' ')
+    .replace(/[#>*_`{}$|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.slice(0, 180) || 'Saved from LM-Studio.';
+}
+
 export const App: React.FC = () => {
   const [authReady, setAuthReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
   const [sessionRole, setSessionRole] = useState<SessionRole | null>(null);
-  const [mode, setMode] = useState<AppMode>(() => getPreference<AppMode>('activeMode', 'research'));
+  const [mode, setMode] = useState<AppMode>(() => {
+    const saved = getPreference<string>('activeMode', 'research');
+    return saved === 'studio' || saved === 'library' ? saved : 'research';
+  });
   const [theme, setTheme] = useState<ThemeMode>(() => getPreference<ThemeMode>('theme', 'light'));
   const [backupOpen, setBackupOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
@@ -80,7 +93,6 @@ export const App: React.FC = () => {
     tracks: [],
     papers: [],
     surveys: [],
-    journalEntries: [],
   });
   const [drafts, setDrafts] = useState<LiteratureDraft[]>([]);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
@@ -106,20 +118,10 @@ export const App: React.FC = () => {
 
       if (loadedDrafts.length > 0) {
         setDrafts(loadedDrafts);
-        setActiveDraftId((cur) => cur || loadedDrafts[0].id);
+        setActiveDraftId((cur) => (cur && loadedDrafts.some((d) => d.id === cur) ? cur : loadedDrafts[0].id));
       } else {
-        const starterDraft = synthesizeLiteratureDraft(
-          TRACK1_PAPERS_2025_2026.filter((p) => p.isTopMrls),
-          TRACK1_SURVEYS_2025_2026.filter((s) => s.isTopMrls),
-          {
-            title: 'Paper-1 Literature Survey: Uncertainty-Aware Fact-Level Verification (2025–2026)',
-            author: 'Shounak Shelke',
-            targetVenue: 'EMNLP / ACL Findings',
-            layoutMode: 'twocolumn',
-          }
-        );
-        setDrafts([starterDraft]);
-        setActiveDraftId(starterDraft.id);
+        setDrafts([]);
+        setActiveDraftId(null);
       }
 
       if (loadedDocs.length > 0) {
@@ -152,9 +154,6 @@ export const App: React.FC = () => {
         }
         for (const s of TRACK1_SURVEYS_2025_2026) {
           await putSurvey(s);
-        }
-        for (const j of TRACK1_JOURNALS_DEC_2026) {
-          await putJournalEntry(j);
         }
       } catch {
         // Continue with workspace refresh even if a single row fails
@@ -212,7 +211,6 @@ export const App: React.FC = () => {
     }
   }, [sessionRole, refreshWorkspace]);
 
-  // Keep Guest & other browsers in sync when tab regains focus or visibility
   useEffect(() => {
     if (!sessionRole) return;
     const handleSync = () => {
@@ -228,7 +226,6 @@ export const App: React.FC = () => {
     };
   }, [sessionRole, refreshWorkspace]);
 
-  // Auto-sync every 1 hour while Admin working session is active
   useEffect(() => {
     if (sessionRole !== 'shounak') return;
     const intervalId = window.setInterval(() => {
@@ -237,7 +234,6 @@ export const App: React.FC = () => {
     return () => window.clearInterval(intervalId);
   }, [sessionRole, handleManualSync]);
 
-  // Detect any leftover pre-Supabase IndexedDB data in this browser (Admin only)
   useEffect(() => {
     if (sessionRole !== 'shounak') {
       setLegacyData(null);
@@ -404,32 +400,6 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleSaveJournal = async (entry: JournalEntry) => {
-    if (!isAdmin) return;
-    await runMutation(async () => {
-      await putJournalEntry(entry);
-      setData((prev) => {
-        const exists = prev.journalEntries.some((j) => j.id === entry.id);
-        const journalEntries = exists
-          ? prev.journalEntries.map((j) => (j.id === entry.id ? entry : j))
-          : [entry, ...prev.journalEntries];
-        journalEntries.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-        return { ...prev, journalEntries };
-      });
-    });
-  };
-
-  const handleDeleteJournal = async (id: string) => {
-    if (!isAdmin) return;
-    await runMutation(async () => {
-      await removeJournalEntry(id);
-      setData((prev) => ({
-        ...prev,
-        journalEntries: prev.journalEntries.filter((j) => j.id !== id),
-      }));
-    });
-  };
-
   const handleRestoreData = async (next: WorkspaceData) => {
     if (!isAdmin) return;
     await runMutation(async () => {
@@ -448,23 +418,6 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleSaveDraft = async (draft: LiteratureDraft) => {
-    if (!isAdmin) return;
-    await putLiteratureDraft(draft);
-    setDrafts((prev) => {
-      const exists = prev.some((d) => d.id === draft.id);
-      return exists ? prev.map((d) => (d.id === draft.id ? draft : d)) : [draft, ...prev];
-    });
-    setActiveDraftId(draft.id);
-  };
-
-  const handleDeleteDraft = async (id: string) => {
-    if (!isAdmin) return;
-    await removeLiteratureDraft(id);
-    setDrafts((prev) => prev.filter((d) => d.id !== id));
-    if (activeDraftId === id) setActiveDraftId(null);
-  };
-
   const handleSaveLibraryDoc = async (doc: LibraryDocument) => {
     if (!isAdmin) return;
     await putLibraryDocument(doc);
@@ -480,203 +433,313 @@ export const App: React.FC = () => {
     setLibraryDocs((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const handleOpenDraftInStudio = (draft: LiteratureDraft) => {
-    setActiveDraftId(draft.id);
-    handleModeChange('studio');
+  // Unified save: every LM-Studio save automatically syncs its matching card in Library (in place, zero duplicates)
+  const handleSaveDraft = async (draft: LiteratureDraft, syncToLibrary = true) => {
+    if (!isAdmin) return;
+    const libDocId = draft.libraryDocId || `lib-studio-${draft.id}`;
+    const normalizedDraft: LiteratureDraft = { ...draft, libraryDocId: libDocId };
+
+    await putLiteratureDraft(normalizedDraft);
+    setDrafts((prev) => {
+      const exists = prev.some((d) => d.id === normalizedDraft.id);
+      return exists
+        ? prev.map((d) => (d.id === normalizedDraft.id ? normalizedDraft : d))
+        : [normalizedDraft, ...prev];
+    });
+    setActiveDraftId(normalizedDraft.id);
+
+    if (syncToLibrary) {
+      const primaryFile =
+        normalizedDraft.files.find((f) => f.language !== 'bibtex') || normalizedDraft.files[0];
+      if (primaryFile) {
+        const isLatex = (normalizedDraft.formatLock || primaryFile.language) === 'latex';
+        const existingLib = libraryDocs.find((d) => d.id === libDocId);
+        const now = new Date().toISOString();
+        const syncedDoc: LibraryDocument = {
+          id: libDocId,
+          trackId: normalizedDraft.trackId || existingLib?.trackId || 'track-1',
+          filename: existingLib?.filename || primaryFile.name || (isLatex ? 'main.tex' : 'document.md'),
+          title: normalizedDraft.title || existingLib?.title || 'Untitled Document',
+          category: existingLib?.category || 'Studio Draft',
+          format: isLatex ? 'latex' : 'markdown',
+          editableFormat: isLatex ? 'latex' : 'markdown',
+          content: primaryFile.content,
+          tags: Array.from(
+            new Set([
+              ...(existingLib?.tags || []),
+              'LM-Studio',
+              isLatex ? 'LaTeX' : 'Markdown',
+            ])
+          ),
+          summary: existingLib?.summary || summarizeText(primaryFile.content),
+          createdAt: existingLib?.createdAt || normalizedDraft.createdAt || now,
+          updatedAt: now,
+        };
+        await handleSaveLibraryDoc(syncedDoc);
+      }
+    }
   };
 
-  const handleOpenLibraryDocInStudio = (doc: LibraryDocument) => {
+  const handleDeleteDraft = async (id: string) => {
+    if (!isAdmin) return;
+    await removeLiteratureDraft(id);
+    setDrafts((prev) => prev.filter((d) => d.id !== id));
+    if (activeDraftId === id) setActiveDraftId(null);
+  };
+
+  // Format-locked handoff from Library -> LM-Studio
+  // - .md  -> strictly Markdown editor
+  // - .tex -> strictly LaTeX editor
+  // - .pdf / .docx -> dual-way (uses preferredFormat chosen by user)
+  const handleOpenLibraryDocInStudio = (
+    doc: LibraryDocument,
+    preferredFormat?: 'markdown' | 'latex'
+  ) => {
     const now = new Date().toISOString();
-    const draftId = `draft-from-${doc.id}`;
-    const existing = drafts.find((d) => d.id === draftId);
+    const targetFormat: 'markdown' | 'latex' =
+      doc.format === 'latex'
+        ? 'latex'
+        : doc.format === 'markdown'
+          ? 'markdown'
+          : preferredFormat || doc.editableFormat || 'markdown';
+
+    const existing = drafts.find(
+      (d) =>
+        (d.libraryDocId === doc.id || d.id === `draft-from-${doc.id}`) &&
+        (d.formatLock || (d.files[0]?.language === 'latex' ? 'latex' : 'markdown')) === targetFormat
+    );
     if (existing) {
       setActiveDraftId(existing.id);
       handleModeChange('studio');
       return;
     }
+
+    const baseName = doc.filename.replace(/\.(md|tex|pdf|docx|txt)$/i, '');
+    const isBinarySource = doc.format === 'pdf' || doc.format === 'docx';
+    const editorContent = isBinarySource
+      ? targetFormat === 'latex'
+        ? convertDecodedTextToLatex(doc.title, doc.content)
+        : convertDecodedTextToMarkdown(doc.title, doc.content)
+      : doc.content;
+
+    const targetFilename =
+      doc.format === targetFormat || (doc.format === 'latex' && targetFormat === 'latex') || (doc.format === 'markdown' && targetFormat === 'markdown')
+        ? doc.filename
+        : `${baseName}.${targetFormat === 'latex' ? 'tex' : 'md'}`;
+
+    const draftId = `draft-from-${doc.id}-${targetFormat}`;
+    const files: LiteratureDraft['files'] = [
+      {
+        id: `${draftId}-file`,
+        name: targetFilename,
+        language: targetFormat,
+        content: editorContent,
+        updatedAt: now,
+      },
+      ...(targetFormat === 'latex'
+        ? [
+            {
+              id: `${draftId}-bib`,
+              name: 'references.bib',
+              language: 'bibtex' as const,
+              content: '',
+              updatedAt: now,
+            },
+          ]
+        : []),
+    ];
+
     const newDraft: LiteratureDraft = {
       id: draftId,
       trackId: doc.trackId || 'track-1',
+      libraryDocId: isBinarySource ? undefined : doc.id,
       title: doc.title,
-      subtitle: doc.filename,
+      subtitle: targetFilename,
       author: 'Shounak Shelke',
-      targetVenue: 'EMNLP / ACL Findings',
+      targetVenue: targetFormat === 'latex' ? 'IEEE / Springer / ACL' : 'Markdown Manuscript',
+      formatLock: targetFormat,
+      template: targetFormat === 'latex' ? 'ieee' : 'springer',
       paperIds: [],
       surveyIds: [],
-      markdownContent: doc.format === 'markdown' ? doc.content : '',
-      latexContent: doc.format === 'latex' ? doc.content : '',
+      markdownContent: targetFormat === 'markdown' ? editorContent : '',
+      latexContent: targetFormat === 'latex' ? editorContent : '',
       bibtexContent: '',
-      files: [
-        {
-          id: `${draftId}-file`,
-          name: doc.filename,
-          language: doc.format === 'latex' ? 'latex' : 'markdown',
-          content: doc.content,
-          updatedAt: now,
-        },
-      ],
-      layoutMode: doc.format === 'latex' ? 'twocolumn' : 'onecolumn',
+      files,
+      layoutMode: targetFormat === 'latex' ? 'twocolumn' : 'onecolumn',
       status: 'Draft',
-      tags: doc.tags,
+      tags: Array.from(new Set([...doc.tags, targetFormat === 'latex' ? 'LaTeX' : 'Markdown'])),
       createdAt: now,
       updatedAt: now,
     };
-    setDrafts((prev) => [newDraft, ...prev]);
-    setActiveDraftId(newDraft.id);
+
+    setDrafts((prev) => [newDraft, ...prev.filter((d) => d.id !== draftId)]);
+    setActiveDraftId(draftId);
     if (isAdmin) void putLiteratureDraft(newDraft);
     handleModeChange('studio');
   };
 
-  const handleOpenLitWriter = () => {
-    handleModeChange('research');
-  };
-
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="mclm-card px-6 py-4 text-xs text-muted">
-          Checking session...
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen flex items-center justify-center p-6">
+          <div className="mclm-card px-6 py-4 text-xs text-muted">Checking session...</div>
         </div>
-      </div>
+      </MotionConfig>
     );
   }
 
   if (!sessionRole) {
     return (
-      <LoginPage
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        onAuthenticate={handleAuthenticate}
-      />
+      <MotionConfig reducedMotion="user">
+        <LoginPage
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onAuthenticate={handleAuthenticate}
+        />
+      </MotionConfig>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar
-        mode={mode}
-        onModeChange={handleModeChange}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        role={sessionRole}
-        syncing={syncing}
-        lastSyncedAt={lastSyncedAt}
-        onSync={() => void handleManualSync()}
-        onOpenBackup={() => {
-          if (isAdmin) setBackupOpen(true);
-        }}
-        onSignOut={handleSignOut}
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col">
+        <Navbar
+          mode={mode}
+          onModeChange={handleModeChange}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          role={sessionRole}
+          syncing={syncing}
+          lastSyncedAt={lastSyncedAt}
+          onSync={() => handleManualSync()}
+          onOpenBackup={() => {
+            if (isAdmin) setBackupOpen(true);
+          }}
+          onSignOut={handleSignOut}
+        />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-6 space-y-4">
-        {isAdmin && legacyData && (
-          <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
-            <span>
-              Found unsynced local data from your earlier browser session ({legacyData.papers.length}{' '}
-              papers, {legacyData.journalEntries.length} journal logs). Push it to Supabase so it
-              persists across all browsers and Guest view?
-            </span>
-            <div className="flex items-center gap-2">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-6 space-y-4">
+          {isAdmin && legacyData && (
+            <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
+              <span>
+                Found unsynced local data from your earlier browser session ({legacyData.papers.length}{' '}
+                papers, {legacyData.surveys.length} surveys). Push it to Supabase so it persists
+                across all browsers and Guest view?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={migratingLegacy}
+                  onClick={() => void handleMigrateLegacyData()}
+                  className="rounded-md bg-primary px-3 py-1.5 font-semibold text-white dark:text-slate-950 disabled:opacity-50"
+                >
+                  {migratingLegacy ? 'Syncing...' : 'Sync to Supabase Now'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await clearLegacyIndexedDbWorkspace();
+                    setLegacyData(null);
+                  }}
+                  className="rounded-md border border-borderc bg-surface px-2.5 py-1.5 text-muted hover:text-ink"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          {dbError && (
+            <div className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-3 text-xs text-ink flex items-center justify-between gap-3">
+              <span>Supabase Error: {dbError}</span>
               <button
                 type="button"
-                disabled={migratingLegacy}
-                onClick={() => void handleMigrateLegacyData()}
-                className="rounded-md bg-primary px-3 py-1.5 font-semibold text-white dark:text-slate-950 disabled:opacity-50"
+                onClick={() => void refreshWorkspace(false)}
+                className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
               >
-                {migratingLegacy ? 'Syncing...' : 'Sync to Supabase Now'}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await clearLegacyIndexedDbWorkspace();
-                  setLegacyData(null);
-                }}
-                className="rounded-md border border-borderc bg-surface px-2.5 py-1.5 text-muted hover:text-ink"
-              >
-                Dismiss
+                Retry
               </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {dbError && (
-          <div className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-3 text-xs text-ink flex items-center justify-between gap-3">
-            <span>Supabase Error: {dbError}</span>
-            <button
-              type="button"
-              onClick={() => void refreshWorkspace(false)}
-              className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
-            >
-              Retry
-            </button>
-          </div>
-        )}
+          <AnimatePresence mode="wait">
+            {loading ? (
+              <WorkspaceSkeletonGrid key="loading-skeleton" count={6} />
+            ) : mode === 'research' ? (
+              <motion.div
+                key="mode-research"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <ResearchView
+                  tracks={data.tracks}
+                  papers={data.papers}
+                  surveys={data.surveys}
+                  theme={theme}
+                  readOnly={!isAdmin}
+                  selectedPaperId={selectedPaperId}
+                  onSelectPaper={setSelectedPaperId}
+                  onSaveTrack={handleSaveTrack}
+                  onDeleteTrack={handleDeleteTrack}
+                  onSavePaper={handleSavePaper}
+                  onDeletePaper={handleDeletePaper}
+                  onSaveSurvey={handleSaveSurvey}
+                  onDeleteSurvey={handleDeleteSurvey}
+                />
+              </motion.div>
+            ) : mode === 'studio' ? (
+              <motion.div
+                key="mode-studio"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <OverleafStudioView
+                  drafts={drafts}
+                  libraryDocs={libraryDocs}
+                  activeDraftId={activeDraftId}
+                  readOnly={!isAdmin}
+                  onSelectDraft={setActiveDraftId}
+                  onSaveDraft={handleSaveDraft}
+                  onDeleteDraft={handleDeleteDraft}
+                  onOpenLibraryDoc={handleOpenLibraryDocInStudio}
+                  onSaveLibraryDoc={handleSaveLibraryDoc}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="mode-library"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <LibraryView
+                  documents={libraryDocs}
+                  readOnly={!isAdmin}
+                  onSaveDocument={handleSaveLibraryDoc}
+                  onDeleteDocument={handleDeleteLibraryDoc}
+                  onOpenInStudio={handleOpenLibraryDocInStudio}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
 
-        {loading ? (
-          <div className="mclm-card p-10 text-center text-sm text-muted">
-            Syncing Project McLM from Supabase...
-          </div>
-        ) : mode === 'research' ? (
-          <ResearchView
-            tracks={data.tracks}
-            papers={data.papers}
-            surveys={data.surveys}
-            drafts={drafts}
-            theme={theme}
-            readOnly={!isAdmin}
-            selectedPaperId={selectedPaperId}
-            onSelectPaper={setSelectedPaperId}
-            onSaveTrack={handleSaveTrack}
-            onDeleteTrack={handleDeleteTrack}
-            onSavePaper={handleSavePaper}
-            onDeletePaper={handleDeletePaper}
-            onSaveSurvey={handleSaveSurvey}
-            onDeleteSurvey={handleDeleteSurvey}
-            onSaveDraft={handleSaveDraft}
-            onDeleteDraft={handleDeleteDraft}
-            onOpenDraftInStudio={handleOpenDraftInStudio}
-          />
-        ) : mode === 'studio' ? (
-          <OverleafStudioView
-            drafts={drafts}
-            activeDraftId={activeDraftId}
-            papers={TRACK1_PAPERS_2025_2026}
-            surveys={TRACK1_SURVEYS_2025_2026}
-            readOnly={!isAdmin}
-            onSelectDraft={setActiveDraftId}
-            onSaveDraft={handleSaveDraft}
-            onDeleteDraft={handleDeleteDraft}
-            onSaveToLibrary={handleSaveLibraryDoc}
-            onOpenLitWriter={handleOpenLitWriter}
-          />
-        ) : mode === 'library' ? (
-          <LibraryView
-            documents={libraryDocs}
-            readOnly={!isAdmin}
-            onSaveDocument={handleSaveLibraryDoc}
-            onDeleteDocument={handleDeleteLibraryDoc}
-            onOpenInStudio={handleOpenLibraryDocInStudio}
-          />
-        ) : (
-          <JournalView
-            entries={data.journalEntries}
-            readOnly={!isAdmin}
-            onSaveEntry={handleSaveJournal}
-            onDeleteEntry={handleDeleteJournal}
+        {isAdmin && (
+          <BackupDrawer
+            open={backupOpen}
+            onClose={() => setBackupOpen(false)}
+            data={data}
+            onRestoreData={handleRestoreData}
+            onResetSeed={handleResetSeed}
           />
         )}
-      </main>
-
-      {isAdmin && (
-        <BackupDrawer
-          open={backupOpen}
-          onClose={() => setBackupOpen(false)}
-          data={data}
-          onRestoreData={handleRestoreData}
-          onResetSeed={handleResetSeed}
-        />
-      )}
-    </div>
+      </div>
+    </MotionConfig>
   );
 };
 

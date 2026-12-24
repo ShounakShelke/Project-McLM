@@ -1,6 +1,6 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import {
-  BookOpen,
   Database,
   FileCode2,
   FlaskConical,
@@ -16,6 +16,7 @@ import {
 import type { AppMode, SessionRole, ThemeMode } from '../types';
 import { formatDateTime } from '../utils/helpers';
 import { McLMLogo } from './McLMLogo';
+import { ProgressActionButton, ToggleSquashButton } from './ui/MotionPrimitives';
 
 interface NavbarProps {
   mode: AppMode;
@@ -25,16 +26,20 @@ interface NavbarProps {
   role: SessionRole;
   syncing: boolean;
   lastSyncedAt: string | null;
-  onSync: () => void;
+  onSync: () => Promise<void> | void;
   onOpenBackup: () => void;
   onSignOut: () => void;
 }
 
-const NAV_ITEMS: Array<{ mode: AppMode; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
+const NAV_ITEMS: Array<{
+  mode: AppMode;
+  label: string;
+  shortLabel: string;
+  icon: React.FC<{ className?: string }>;
+}> = [
   { mode: 'research', label: 'Research', shortLabel: 'Research', icon: FlaskConical },
   { mode: 'studio', label: 'LM-Studio', shortLabel: 'LM-Studio', icon: FileCode2 },
   { mode: 'library', label: 'Library', shortLabel: 'Library', icon: Library },
-  { mode: 'journal', label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -53,7 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-borderc bg-surface/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <header className="mclm-liquid-glass sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5">
           {/* Custom McLM Logo + Brand */}
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
@@ -64,7 +69,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   Project McLM
                 </span>
                 <span className="hidden lg:inline-flex items-center rounded-full border border-borderc bg-surface-alt px-2 py-0.5 font-mono text-[10px] font-medium text-muted">
-                  v2.0
+                  v2.1
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:px-2 ${
@@ -94,34 +99,45 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Desktop 4-Mode Pill Switcher */}
+          {/* Desktop 3-Mode Pill Switcher with Tab Pill Glide */}
           <nav
             aria-label="Workspace Mode"
             className="hidden sm:flex items-center rounded-full border border-borderc bg-surface-alt p-1"
           >
-            {NAV_ITEMS.map(({ mode: itemMode, label, icon: Icon }) => (
-              <button
-                key={itemMode}
-                type="button"
-                onClick={() => onModeChange(itemMode)}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
-                  mode === itemMode
-                    ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
-              </button>
-            ))}
+            {NAV_ITEMS.map(({ mode: itemMode, label, icon: Icon }) => {
+              const active = mode === itemMode;
+              return (
+                <button
+                  key={itemMode}
+                  type="button"
+                  onClick={() => onModeChange(itemMode)}
+                  className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    active ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-primary shadow-sm"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-3.5 w-3.5" />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Actions: Sync + Backup + Theme + Sign Out (InstallAppButton removed per v2.0 spec) */}
+          {/* Actions: Sync + Backup + Theme + Sign Out */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
+            <ProgressActionButton
+              onAction={onSync}
               disabled={syncing}
-              onClick={onSync}
+              idleIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-primary' : ''}`} />}
+              idleLabel={syncing ? 'Syncing' : 'Sync'}
+              loadingLabel="Syncing"
+              successLabel="Synced"
               title={
                 lastSyncedAt
                   ? `Sync with Supabase (Last synced: ${formatDateTime(lastSyncedAt)}${
@@ -130,10 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'Sync with Supabase'
               }
               className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-primary' : ''}`} />
-              <span>{syncing ? 'Syncing' : 'Sync'}</span>
-            </button>
+            />
 
             {isAdmin && (
               <button
@@ -147,8 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
+            <ToggleSquashButton
               onClick={onToggleTheme}
               title={
                 theme === 'light'
@@ -169,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="hidden md:inline">Dark</span>
                 </>
               )}
-            </button>
+            </ToggleSquashButton>
 
             <button
               type="button"
@@ -185,25 +197,35 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (3 Columns) */}
       <nav
         aria-label="Mobile Navigation"
-        className="sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-borderc bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+        className="mclm-liquid-glass sm:hidden fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-4 h-14">
-          {NAV_ITEMS.map(({ mode: itemMode, shortLabel, icon: Icon }) => (
-            <button
-              key={itemMode}
-              type="button"
-              onClick={() => onModeChange(itemMode)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
-                mode === itemMode ? 'text-primary' : 'text-muted'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{shortLabel}</span>
-            </button>
-          ))}
+        <div className="grid grid-cols-3 h-14">
+          {NAV_ITEMS.map(({ mode: itemMode, shortLabel, icon: Icon }) => {
+            const active = mode === itemMode;
+            return (
+              <button
+                key={itemMode}
+                type="button"
+                onClick={() => onModeChange(itemMode)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                  active ? 'text-primary' : 'text-muted'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="mobile-navbar-active-indicator"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute top-0 inset-x-6 h-0.5 rounded-full bg-primary"
+                  />
+                )}
+                <Icon className="h-4 w-4" />
+                <span>{shortLabel}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
     </>

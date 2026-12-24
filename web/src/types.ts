@@ -1,5 +1,5 @@
-export type AppMode = 'research' | 'studio' | 'library' | 'journal';
-export type ResearchSubTab = 'tracks' | 'surveys' | 'lit-pipeline';
+export type AppMode = 'research' | 'studio' | 'library';
+export type ResearchSubTab = 'tracks' | 'surveys';
 export type ThemeMode = 'light' | 'dark';
 export type SessionRole = 'shounak' | 'guest';
 
@@ -125,11 +125,18 @@ export interface StudioFile {
   updatedAt: string;
 }
 
+export interface AuthorBlock {
+  name: string;
+  lines: string[];
+  email?: string;
+}
+
 export type PaperTemplate = 'ieee' | 'springer' | 'acl';
 
 export interface LiteratureDraft {
   id: string;
   trackId: string;
+  libraryDocId?: string;
   title: string;
   subtitle: string;
   author: string;
@@ -138,6 +145,7 @@ export interface LiteratureDraft {
   keywords?: string;
   template?: PaperTemplate;
   targetVenue: string;
+  formatLock?: 'latex' | 'markdown';
   paperIds: string[];
   surveyIds: string[];
   markdownContent: string;
@@ -157,7 +165,10 @@ export type LibraryCategory =
   | 'Methodology'
   | 'Gaps'
   | 'Report'
-  | 'Catalog';
+  | 'Catalog'
+  | 'Studio Draft';
+
+export type LibraryFormat = 'markdown' | 'latex' | 'pdf' | 'docx';
 
 export interface LibraryDocument {
   id: string;
@@ -165,42 +176,20 @@ export interface LibraryDocument {
   filename: string;
   title: string;
   category: LibraryCategory;
-  format: 'markdown' | 'latex';
+  format: LibraryFormat;
+  editableFormat?: 'markdown' | 'latex';
   content: string;
+  sourceDataUrl?: string;
   tags: string[];
   summary: string;
   updatedAt: string;
   createdAt: string;
 }
 
-export interface MediaAttachment {
-  id: string;
-  name: string;
-  mimeType: string;
-  dataUrl: string;
-  createdAt: string;
-}
-
-export interface JournalEntry {
-  id: string;
-  title: string;
-  timestamp: string;
-  notes: string;
-  problem?: string;
-  solution?: string;
-  futureNote?: string;
-  tags: string[];
-  images: MediaAttachment[];
-  audioNotes: MediaAttachment[];
-  links: ExternalLink[];
-  updatedAt: string;
-}
-
 export interface WorkspaceData {
   tracks: Track[];
   papers: Paper[];
   surveys: Survey[];
-  journalEntries: JournalEntry[];
 }
 
 export interface ImportedBenchmarkJson {

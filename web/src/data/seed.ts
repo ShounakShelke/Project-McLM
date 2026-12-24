@@ -800,25 +800,5 @@ export function createStarterSeed(): WorkspaceData {
         updatedAt: now,
       },
     ],
-    journalEntries: [
-      {
-        id: 'journal-1',
-        title: 'Track 1 Colab Setup & Local MacBook M5 Constraints',
-        timestamp: now,
-        notes:
-          'Configured **Project McLM** zero-backend workspace with IndexedDB + SQLite (`sql.js`) backup.\n\n- Local MacBook Air M5 (24 GB, <50 GB free disk): reserved strictly for code edits & `--dry_run` (32 samples).\n- Full 500-sample multi-seed experiments (`Qwen/Qwen2.5-1.5B-Instruct` 4-bit NF4) run on **Google Colab T4** saving checkpoints under `/content/drive/MyDrive/McLM_Research/track1/`.',
-        tags: [],
-        images: [],
-        audioNotes: [],
-        links: [
-          {
-            id: 'j-link-1',
-            label: 'FactSelfCheck PDF',
-            url: 'https://www.arxiv.org/pdf/2503.17229v1',
-          },
-        ],
-        updatedAt: now,
-      },
-    ],
   };
 }

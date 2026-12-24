@@ -42,8 +42,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
 
   if (!open) return null;
 
-  const totalImages = data.journalEntries.reduce((acc, j) => acc + (j.images?.length || 0), 0);
-  const totalAudios = data.journalEntries.reduce((acc, j) => acc + (j.audioNotes?.length || 0), 0);
   const stamp = new Date().toISOString().slice(0, 10);
 
   const handleExportJson = () => {
@@ -53,7 +51,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
         new Blob([jsonStr], { type: 'application/json' }),
         `mclm-backup-${stamp}.json`
       );
-      setStatusMsg({ kind: 'ok', text: 'Exported .json backup with all tracks, papers, surveys & media.' });
+      setStatusMsg({ kind: 'ok', text: 'Exported .json backup with all tracks, papers & survey collections.' });
     } catch (err) {
       setStatusMsg({ kind: 'err', text: String(err) });
     }
@@ -70,7 +68,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
       );
       setStatusMsg({
         kind: 'ok',
-        text: 'Exported .sqlite database (tables: research_records, journal_entries).',
+        text: 'Exported .sqlite database (table: research_records).',
       });
     } catch (err) {
       setStatusMsg({ kind: 'err', text: `SQLite export failed: ${String(err)}` });
@@ -91,7 +89,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
       await onRestoreData(restored);
       setStatusMsg({
         kind: 'ok',
-        text: `Restored ${restored.tracks.length} tracks, ${restored.papers.length} papers, ${restored.journalEntries.length} journal entries from JSON.`,
+        text: `Restored ${restored.tracks.length} tracks, ${restored.papers.length} papers, ${restored.surveys.length} survey collections from JSON.`,
       });
     } catch (err) {
       setStatusMsg({ kind: 'err', text: `JSON import failed: ${String(err)}` });
@@ -112,7 +110,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
       await onRestoreData(restored);
       setStatusMsg({
         kind: 'ok',
-        text: `Imported SQLite DB (${restored.papers.length} papers, ${restored.journalEntries.length} journal entries).`,
+        text: `Imported SQLite DB (${restored.tracks.length} tracks, ${restored.papers.length} papers, ${restored.surveys.length} survey collections).`,
       });
     } catch (err) {
       setStatusMsg({ kind: 'err', text: `SQLite import failed: ${String(err)}` });
@@ -173,18 +171,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 <div className="text-muted">Surveys</div>
                 <div className="text-base font-bold text-ink">{data.surveys.length}</div>
               </div>
-              <div className="rounded-lg border border-borderc bg-surface p-2">
-                <div className="text-muted">Logs</div>
-                <div className="text-base font-bold text-ink">{data.journalEntries.length}</div>
-              </div>
-              <div className="rounded-lg border border-borderc bg-surface p-2">
-                <div className="text-muted">Images</div>
-                <div className="text-base font-bold text-ink">{totalImages}</div>
-              </div>
-              <div className="rounded-lg border border-borderc bg-surface p-2">
-                <div className="text-muted">Voice</div>
-                <div className="text-base font-bold text-ink">{totalAudios}</div>
-              </div>
             </div>
           </div>
 
@@ -197,7 +183,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
               </h3>
             </div>
             <p className="text-xs text-muted">
-              Portable JSON export including Research Mode records and Journal Mode logs with embedded images &amp; audio clips.
+              Portable JSON export including all Research Tracks, Papers, and Survey Collections.
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -237,9 +223,8 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
               </h3>
             </div>
             <p className="text-xs text-muted">
-              Built in-browser via <code className="font-mono">sql.js</code> with separate{' '}
-              <code className="font-mono">research_records</code> and{' '}
-              <code className="font-mono">journal_entries</code> tables. Inspectable with DB Browser for SQLite or Python{' '}
+              Built in-browser via <code className="font-mono">sql.js</code> with the{' '}
+              <code className="font-mono">research_records</code> table. Inspectable with DB Browser for SQLite or Python{' '}
               <code className="font-mono">sqlite3</code>.
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -305,7 +290,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
             ) : (
               <div className="space-y-2">
                 <p className="text-xs text-muted">
-                  This replaces all current Supabase records with the 4 starter tracks &amp; welcome log. Export a backup first if needed.
+                  This replaces all current Supabase records with the 3 starter tracks &amp; papers. Export a backup first if needed.
                 </p>
                 <div className="flex gap-2">
                   <button

@@ -1,7 +1,7 @@
 {
   "name": "project-mclm",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.1.0",
   "description": "Project McLM — Zero-Backend Research & Experiment Portal for Shounak Shelke",
   "type": "module",
   "scripts": {
@@ -14,9 +14,13 @@
     "@supabase/supabase-js": "2.120.0",
     "docx": "^9.19.0",
     "file-saver": "^2.0.5",
+    "framer-motion": "^15.0.3",
+    "gsap": "^3.15.1",
     "jspdf": "^4.2.1",
     "katex": "^0.19.1",
     "lucide-react": "^0.475.0",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^2.15.1",

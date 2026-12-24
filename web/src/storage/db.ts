@@ -3,10 +3,10 @@ import type {
   AppMode,
   BenchmarkSuite,
   ExternalLink,
-  JournalEntry,
+  LibraryCategory,
   LibraryDocument,
+  LibraryFormat,
   LiteratureDraft,
-  MediaAttachment,
   Paper,
   PaperStatus,
   StudioFile,
@@ -16,7 +16,7 @@ import type {
   Track,
   WorkspaceData,
 } from '../types';
-import { MEDIA_BUCKET, supabase } from './supabaseClient';
+import { supabase } from './supabaseClient';
 
 interface TrackRow {
   id: string;
@@ -57,21 +57,6 @@ interface SurveyRow {
   status: string;
   zotero_key: string;
   takeaways: string;
-  updated_at: string;
-}
-
-interface JournalRow {
-  id: string;
-  title: string;
-  timestamp: string;
-  notes: string;
-  problem?: string | null;
-  solution?: string | null;
-  future_note?: string | null;
-  tags: string[] | null;
-  images: MediaAttachment[] | null;
-  audio_notes: MediaAttachment[] | null;
-  links: ExternalLink[] | null;
   updated_at: string;
 }
 
@@ -171,110 +156,30 @@ function mapSurveyToRow(s: Survey): SurveyRow {
   };
 }
 
-function mapJournalFromRow(r: JournalRow): JournalEntry {
-  return {
-    id: r.id,
-    title: r.title ?? '',
-    timestamp: r.timestamp ?? '',
-    notes: r.notes ?? '',
-    problem: r.problem ?? '',
-    solution: r.solution ?? '',
-    futureNote: r.future_note ?? '',
-    tags: Array.isArray(r.tags) ? r.tags : [],
-    images: Array.isArray(r.images) ? r.images : [],
-    audioNotes: Array.isArray(r.audio_notes) ? r.audio_notes : [],
-    links: Array.isArray(r.links) ? r.links : [],
-    updatedAt: r.updated_at ?? '',
-  };
-}
-
-function mapJournalToRow(j: JournalEntry): JournalRow {
-  return {
-    id: j.id,
-    title: j.title || '',
-    timestamp: j.timestamp || new Date().toISOString(),
-    notes: j.notes || '',
-    problem: j.problem || '',
-    solution: j.solution || '',
-    future_note: j.futureNote || '',
-    tags: j.tags || [],
-    images: j.images || [],
-    audio_notes: j.audioNotes || [],
-    links: j.links || [],
-    updated_at: j.updatedAt || new Date().toISOString(),
-  };
-}
-
 export async function initAndLoadWorkspace(): Promise<WorkspaceData> {
-  const [tracksRes, papersRes, surveysRes, journalRes] = await Promise.all([
+  const [tracksRes, papersRes, surveysRes] = await Promise.all([
     supabase.from('tracks').select('*').order('sort_order', { ascending: true }),
     supabase.from('papers').select('*').order('updated_at', { ascending: false }),
     supabase.from('surveys').select('*').order('updated_at', { ascending: false }),
-    supabase.from('journal_entries').select('*').order('timestamp', { ascending: false }),
   ]);
 
   if (tracksRes.error) throw tracksRes.error;
   if (papersRes.error) throw papersRes.error;
   if (surveysRes.error) throw surveysRes.error;
-  if (journalRes.error) throw journalRes.error;
 
   return {
     tracks: (tracksRes.data as TrackRow[]).map(mapTrackFromRow),
     papers: (papersRes.data as PaperRow[]).map(mapPaperFromRow),
     surveys: (surveysRes.data as SurveyRow[]).map(mapSurveyFromRow),
-    journalEntries: (journalRes.data as JournalRow[]).map(mapJournalFromRow),
   };
 }
 
-export async function uploadMediaBlob(
-  blob: Blob,
-  folder: 'images' | 'audio',
-  filename: string,
-  mimeType: string
-): Promise<string> {
-  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safeName}`;
-  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
-    contentType: mimeType || blob.type || 'application/octet-stream',
-    upsert: true,
-  });
-  if (error) throw error;
-  const { data } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path);
-  return data.publicUrl;
-}
-
-async function ensureUploadedAttachment(
-  att: MediaAttachment,
-  folder: 'images' | 'audio'
-): Promise<MediaAttachment> {
-  if (!att.dataUrl || !att.dataUrl.startsWith('data:')) {
-    return att;
-  }
-  const res = await fetch(att.dataUrl);
-  const blob = await res.blob();
-  const publicUrl = await uploadMediaBlob(blob, folder, att.name || `${att.id}`, att.mimeType);
-  return { ...att, dataUrl: publicUrl };
-}
-
 export async function replaceWorkspaceData(data: WorkspaceData): Promise<void> {
-  // Upload any legacy inline dataURLs in journal attachments to Supabase Storage
-  const normalizedJournals: JournalEntry[] = [];
-  for (const j of data.journalEntries) {
-    const images = await Promise.all(
-      (j.images || []).map((img) => ensureUploadedAttachment(img, 'images'))
-    );
-    const audioNotes = await Promise.all(
-      (j.audioNotes || []).map((aud) => ensureUploadedAttachment(aud, 'audio'))
-    );
-    normalizedJournals.push({ ...j, images, audioNotes });
-  }
-
-  // Clear existing rows cleanly
+  // Clear existing rows cleanly (does NOT touch literature_drafts or library_documents)
   const delResults = await Promise.all([
     supabase.from('papers').delete().neq('id', ''),
     supabase.from('surveys').delete().neq('id', ''),
     supabase.from('tracks').delete().neq('id', ''),
-    supabase.from('journal_entries').delete().neq('id', ''),
   ]);
   for (const r of delResults) {
     if (r.error) throw r.error;
@@ -290,12 +195,6 @@ export async function replaceWorkspaceData(data: WorkspaceData): Promise<void> {
   }
   if (data.surveys.length > 0) {
     const { error } = await supabase.from('surveys').upsert(data.surveys.map(mapSurveyToRow));
-    if (error) throw error;
-  }
-  if (normalizedJournals.length > 0) {
-    const { error } = await supabase
-      .from('journal_entries')
-      .upsert(normalizedJournals.map(mapJournalToRow));
     if (error) throw error;
   }
 }
@@ -354,22 +253,6 @@ export async function removeSurvey(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function putJournalEntry(entry: JournalEntry): Promise<void> {
-  const { data, error } = await supabase
-    .from('journal_entries')
-    .upsert(mapJournalToRow(entry), { onConflict: 'id' })
-    .select('id');
-  if (error) throw error;
-  if (!data || data.length === 0) {
-    throw new Error('Journal entry was not saved. Ensure you are signed in as Admin.');
-  }
-}
-
-export async function removeJournalEntry(id: string): Promise<void> {
-  const { error } = await supabase.from('journal_entries').delete().eq('id', id);
-  if (error) throw error;
-}
-
 export async function readLegacyIndexedDbWorkspace(): Promise<WorkspaceData | null> {
   if (typeof indexedDB === 'undefined') return null;
   try {
@@ -387,14 +270,14 @@ export async function readLegacyIndexedDbWorkspace(): Promise<WorkspaceData | nu
       };
       req.onsuccess = () => {
         const db = req.result;
-        const stores = ['tracks', 'papers', 'surveys', 'journal_entries'];
+        const stores = ['tracks', 'papers', 'surveys'];
         if (!stores.every((s) => db.objectStoreNames.contains(s))) {
           db.close();
           resolve(null);
           return;
         }
         const tx = db.transaction(stores, 'readonly');
-        const out: WorkspaceData = { tracks: [], papers: [], surveys: [], journalEntries: [] };
+        const out: WorkspaceData = { tracks: [], papers: [], surveys: [] };
         tx.objectStore('tracks').getAll().onsuccess = (e) => {
           out.tracks = ((e.target as IDBRequest).result as Track[]) || [];
         };
@@ -404,16 +287,12 @@ export async function readLegacyIndexedDbWorkspace(): Promise<WorkspaceData | nu
         tx.objectStore('surveys').getAll().onsuccess = (e) => {
           out.surveys = ((e.target as IDBRequest).result as Survey[]) || [];
         };
-        tx.objectStore('journal_entries').getAll().onsuccess = (e) => {
-          out.journalEntries = ((e.target as IDBRequest).result as JournalEntry[]) || [];
-        };
         tx.oncomplete = () => {
           db.close();
           const hasAny =
             out.tracks.length > 0 ||
             out.papers.length > 0 ||
-            out.surveys.length > 0 ||
-            out.journalEntries.length > 0;
+            out.surveys.length > 0;
           resolve(hasAny ? out : null);
         };
         tx.onerror = () => {
@@ -455,7 +334,7 @@ export function setPreference(key: string, value: ThemeMode | AppMode | string):
 }
 
 // ============================================================================
-// Project McLM v2.0: Literature Drafts & Library Documents
+// Project McLM v2.1: Studio Drafts & Library Documents
 // Uses Supabase tables (`literature_drafts`, `library_documents`) with
 // graceful automatic localStorage fallback if migration v2 has not been run.
 // ============================================================================
@@ -561,14 +440,24 @@ function mapDraftToRow(d: LiteratureDraft): DraftRow {
   };
 }
 
+function normalizeLibraryFormat(raw: string, filename = ''): LibraryFormat {
+  const lower = (raw || '').toLowerCase();
+  if (lower === 'latex' || lower === 'tex' || filename.toLowerCase().endsWith('.tex')) return 'latex';
+  if (lower === 'pdf' || filename.toLowerCase().endsWith('.pdf')) return 'pdf';
+  if (lower === 'docx' || filename.toLowerCase().endsWith('.docx')) return 'docx';
+  return 'markdown';
+}
+
 function mapLibraryDocFromRow(r: LibraryDocRow): LibraryDocument {
+  const format = normalizeLibraryFormat(r.format, r.filename);
   return {
     id: r.id,
     trackId: r.track_id || 'track-1',
     filename: r.filename || 'document.md',
     title: r.title || r.filename || 'Untitled',
-    category: (r.category || 'Report') as LibraryDocument['category'],
-    format: r.format === 'latex' ? 'latex' : 'markdown',
+    category: (r.category || 'Report') as LibraryCategory,
+    format,
+    editableFormat: format === 'latex' ? 'latex' : format === 'markdown' ? 'markdown' : undefined,
     content: r.content || '',
     tags: Array.isArray(r.tags) ? r.tags : [],
     summary: r.summary || '',

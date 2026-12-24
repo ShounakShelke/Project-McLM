@@ -84,7 +84,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       {/* Top Bar */}
       <div className="mx-auto flex w-full max-w-4xl items-center justify-between">
         <div className="inline-flex items-center gap-2 rounded-full border border-borderc bg-surface/90 px-3 py-1 font-mono text-[11px] font-medium text-muted shadow-xs">
-          MachLearningModel-v1.0.1
+          Project McLM · v2.1
         </div>
         <div className="flex items-center gap-2">
           <InstallAppButton />
@@ -149,7 +149,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Full read &amp; write access to Supabase Tracks, Papers, Benchmarks, Surveys, Journal &amp; Backups.
+                  Full read &amp; write access to Supabase Tracks, Papers, Benchmarks, Survey Collections, LM-Studio, Library &amp; Backups.
                 </p>
               </div>
             </button>
@@ -179,7 +179,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Browse live synced research tracks, papers, benchmark charts, surveys, and journal logs in view-only mode.
+                  Browse live synced research tracks, papers, benchmark charts, survey collections, LM-Studio, and library documents in view-only mode.
                 </p>
               </div>
             </button>

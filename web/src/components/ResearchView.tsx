@@ -1,22 +1,23 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookMarked,
   ChevronLeft,
   ChevronRight,
   Edit3,
   ExternalLink as ExternalLinkIcon,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FlaskConical,
   FolderKanban,
   Layers,
   Plus,
-  Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import type {
-  LiteratureDraft,
   Paper,
   PaperStatus,
   ResearchSubTab,
@@ -26,14 +27,20 @@ import type {
   Track,
 } from '../types';
 import { normalizeExternalUrl, uid } from '../utils/helpers';
-import { LitSurveyPipeline } from './LitSurveyPipeline';
 import { PaperDetailView } from './PaperDetailView';
+import {
+  ExpandableSearchInput,
+  HoldToConfirmButton,
+  MagneticButton,
+  ToggleSquashButton,
+  VelocityTiltCard,
+  useStaggerGrid,
+} from './ui/MotionPrimitives';
 
 interface ResearchViewProps {
   tracks: Track[];
   papers: Paper[];
   surveys: Survey[];
-  drafts: LiteratureDraft[];
   theme: ThemeMode;
   readOnly?: boolean;
   selectedPaperId: string | null;
@@ -44,9 +51,6 @@ interface ResearchViewProps {
   onDeletePaper: (id: string) => Promise<void>;
   onSaveSurvey: (survey: Survey) => Promise<void>;
   onDeleteSurvey: (id: string) => Promise<void>;
-  onSaveDraft: (draft: LiteratureDraft) => Promise<void>;
-  onDeleteDraft: (id: string) => Promise<void>;
-  onOpenDraftInStudio: (draft: LiteratureDraft) => void;
 }
 
 const SURVEY_STATUSES: SurveyStatus[] = ['To Read', 'Reading', 'Summarized'];
@@ -78,7 +82,6 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   tracks,
   papers,
   surveys,
-  drafts,
   theme,
   readOnly = false,
   selectedPaperId,
@@ -89,12 +92,29 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   onDeletePaper,
   onSaveSurvey,
   onDeleteSurvey,
-  onSaveDraft,
-  onDeleteDraft,
-  onOpenDraftInStudio,
 }) => {
   const [subTab, setSubTab] = useState<ResearchSubTab>('tracks');
+  const [tracksVisible, setTracksVisible] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('mclm_pref_tracks_visible') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const trackRowRef = useRef<HTMLDivElement>(null);
+  const papersGridRef = useRef<HTMLDivElement>(null);
+
+  const toggleTracksVisible = () => {
+    setTracksVisible((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('mclm_pref_tracks_visible', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const sortedTracks = useMemo(
     () => [...tracks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -187,6 +207,8 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
       })
     );
   }, [papers, selectedTrackId]);
+
+  useStaggerGrid(papersGridRef, [subTab, selectedTrackId, filteredPapers.length]);
 
   const filteredSurveys = useMemo(() => {
     const q = surveyQuery.trim().toLowerCase();
@@ -334,49 +356,44 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Research Sub-Tabs */}
+      {/* Research Sub-Tabs with Tab Pill Glide */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-borderc pb-3">
-        <div className="flex items-center gap-2">
+        <div className="inline-flex items-center rounded-xl border border-borderc bg-surface-alt p-1 gap-1">
           <button
             type="button"
             onClick={() => setSubTab('tracks')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              subTab === 'tracks'
-                ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
-                : 'border border-borderc bg-surface text-muted hover:text-ink'
+            className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              subTab === 'tracks' ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
             }`}
           >
-            <FolderKanban className="h-3.5 w-3.5" />
-            Tracks &amp; Papers
+            {subTab === 'tracks' && (
+              <motion.span
+                layoutId="research-subtab-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-lg bg-primary shadow-sm"
+              />
+            )}
+            <FolderKanban className="relative z-10 h-3.5 w-3.5" />
+            <span className="relative z-10">Tracks &amp; Papers</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('surveys')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              subTab === 'surveys'
-                ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
-                : 'border border-borderc bg-surface text-muted hover:text-ink'
+            className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              subTab === 'surveys' ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
             }`}
           >
-            <BookMarked className="h-3.5 w-3.5" />
-            Literature Surveys Hub
-            <span className="ml-1 rounded-full bg-black/15 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
+            {subTab === 'surveys' && (
+              <motion.span
+                layoutId="research-subtab-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-lg bg-primary shadow-sm"
+              />
+            )}
+            <BookMarked className="relative z-10 h-3.5 w-3.5" />
+            <span className="relative z-10">Survey Collections</span>
+            <span className="relative z-10 ml-1 rounded-full bg-black/15 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
               {surveys.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('lit-pipeline')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              subTab === 'lit-pipeline'
-                ? 'bg-primary text-white dark:text-slate-950 shadow-sm'
-                : 'border border-borderc bg-surface text-muted hover:text-ink'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            LIT-Writer
-            <span className="ml-1 rounded-full bg-black/15 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
-              {drafts.length}
             </span>
           </button>
         </div>
@@ -392,43 +409,33 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 >
                   <Plus className="h-3.5 w-3.5" /> New Track
                 </button>
-                <button
+                <MagneticButton
                   type="button"
                   onClick={() => openCreatePaperModal(selectedTrackId)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
                 >
                   <Plus className="h-3.5 w-3.5" /> New Paper
-                </button>
+                </MagneticButton>
               </>
-            ) : subTab === 'surveys' ? (
-              <button
+            ) : (
+              <MagneticButton
                 type="button"
                 onClick={() => openSurveyModal()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
               >
-                <Plus className="h-3.5 w-3.5" /> Add Survey
-              </button>
-            ) : null}
+                <Plus className="h-3.5 w-3.5" /> Add to Collections
+              </MagneticButton>
+            )}
           </div>
         )}
       </div>
 
-      {subTab === 'lit-pipeline' ? (
-        <LitSurveyPipeline
-          papers={papers}
-          surveys={surveys}
-          drafts={drafts}
-          readOnly={readOnly}
-          onSaveDraft={onSaveDraft}
-          onDeleteDraft={onDeleteDraft}
-          onOpenInStudio={onOpenDraftInStudio}
-        />
-      ) : subTab === 'tracks' ? (
+      {subTab === 'tracks' ? (
         <div className="space-y-6">
-          {/* Top Section: RESEARCH TRACKS — Horizontal Scrollable & Rearrangeable Row */}
+          {/* Top Section: RESEARCH TRACKS — Collapsible Horizontal Scrollable & Rearrangeable Row */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-muted">
                   Research Tracks
                 </h2>
@@ -443,129 +450,173 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 >
                   Show All ({papers.length})
                 </button>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="hidden sm:inline font-mono text-[10px] text-muted mr-1">
-                  {readOnly ? 'Scroll tracks' : 'Scroll or use ◀ ▶ to rearrange'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => scrollTrackRow('left')}
-                  aria-label="Scroll tracks left"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-borderc bg-surface text-ink hover:border-primary hover:text-primary"
+                <ToggleSquashButton
+                  onClick={toggleTracksVisible}
+                  aria-expanded={tracksVisible}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-borderc bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollTrackRow('right')}
-                  aria-label="Scroll tracks right"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-borderc bg-surface text-ink hover:border-primary hover:text-primary"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+                  {tracksVisible ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5 text-muted" />
+                      <span>Hide Tracks</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5 text-primary" />
+                      <span>Show Tracks</span>
+                    </>
+                  )}
+                </ToggleSquashButton>
+                {!tracksVisible && selectedTrackId !== 'all' && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                    Filtered: {trackMap.get(selectedTrackId)?.name || 'Selected Track'}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTrackId('all')}
+                      className="underline hover:opacity-80"
+                    >
+                      Clear
+                    </button>
+                  </span>
+                )}
               </div>
+              {tracksVisible && (
+                <div className="flex items-center gap-1.5">
+                  <span className="hidden sm:inline font-mono text-[10px] text-muted mr-1">
+                    {readOnly ? 'Scroll tracks' : 'Scroll or use ◀ ▶ to rearrange'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => scrollTrackRow('left')}
+                    aria-label="Scroll tracks left"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-borderc bg-surface text-ink hover:border-primary hover:text-primary"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollTrackRow('right')}
+                    aria-label="Scroll tracks right"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-borderc bg-surface text-ink hover:border-primary hover:text-primary"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div
-              ref={trackRowRef}
-              className="flex items-stretch gap-3 overflow-x-auto px-1 py-2 scroll-smooth snap-x snap-mandatory"
-            >
-              {sortedTracks.map((track, idx) => {
-                const trackPapers = papers.filter((p) => p.trackId === track.id);
-                const trackSurveys = surveys.filter((s) => s.trackId === track.id);
-                const isSelected = selectedTrackId === track.id;
-
-                return (
+            <AnimatePresence initial={false}>
+              {tracksVisible && (
+                <motion.div
+                  key="tracks-carousel"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
                   <div
-                    key={track.id}
-                    onClick={() => setSelectedTrackId(isSelected ? 'all' : track.id)}
-                    className={`snap-start shrink-0 w-[290px] sm:w-[320px] min-h-[138px] rounded-xl cursor-pointer p-4 transition-all flex flex-col justify-between bg-surface ${
-                      isSelected
-                        ? 'border-2 border-primary bg-primary/5 shadow-sm'
-                        : 'border-2 border-borderc hover:border-primary/50 hover:shadow-sm'
-                    }`}
+                    ref={trackRowRef}
+                    className="flex items-stretch gap-3 overflow-x-auto px-1 py-2 scroll-smooth snap-x snap-mandatory"
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-heading text-sm font-bold text-ink truncate">
-                              {track.name?.trim() || '(Untitled Track)'}
+                    {sortedTracks.map((track, idx) => {
+                      const trackPapers = papers.filter((p) => p.trackId === track.id);
+                      const trackSurveys = surveys.filter((s) => s.trackId === track.id);
+                      const isSelected = selectedTrackId === track.id;
+
+                      return (
+                        <div
+                          key={track.id}
+                          onClick={() => setSelectedTrackId(isSelected ? 'all' : track.id)}
+                          className={`snap-start shrink-0 w-[290px] sm:w-[320px] min-h-[138px] rounded-xl cursor-pointer p-4 transition-all flex flex-col justify-between bg-surface ${
+                            isSelected
+                              ? 'border-2 border-primary bg-primary/5 shadow-sm'
+                              : 'border-2 border-borderc hover:border-primary/50 hover:shadow-sm'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-heading text-sm font-bold text-ink truncate">
+                                    {track.name?.trim() || '(Untitled Track)'}
+                                  </span>
+                                  {track.isActive && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-positive/40 bg-positive/10 px-2 py-0.5 text-[10px] font-semibold text-positive">
+                                      <Sparkles className="h-2.5 w-2.5" /> Active
+                                    </span>
+                                  )}
+                                </div>
+                                {track.description && (
+                                  <p className="text-xs leading-relaxed text-muted line-clamp-2">
+                                    {track.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              {!readOnly && (
+                                <div
+                                  className="flex shrink-0 items-center gap-0.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => openTrackModal(track)}
+                                    className="rounded p-1 text-muted hover:bg-surface-alt hover:text-primary"
+                                    title="Edit track"
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <HoldToConfirmButton
+                                    iconOnly
+                                    title="Hold to delete track"
+                                    label="Hold to delete track"
+                                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                                    onConfirm={() => {
+                                      if (selectedTrackId === track.id) setSelectedTrackId('all');
+                                      return onDeleteTrack(track.id);
+                                    }}
+                                    className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-2 font-mono text-[11px] text-muted">
+                            <span>
+                              {trackPapers.length} papers · {trackSurveys.length} surveys
                             </span>
-                            {track.isActive && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-positive/40 bg-positive/10 px-2 py-0.5 text-[10px] font-semibold text-positive">
-                                <Sparkles className="h-2.5 w-2.5" /> Active
-                              </span>
+                            {!readOnly && (
+                              <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => void handleMoveTrack(track.id, -1)}
+                                  title="Move left"
+                                  className="rounded border border-borderc p-0.5 hover:border-primary hover:text-primary disabled:opacity-30"
+                                >
+                                  <ChevronLeft className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === sortedTracks.length - 1}
+                                  onClick={() => void handleMoveTrack(track.id, 1)}
+                                  title="Move right"
+                                  className="rounded border border-borderc p-0.5 hover:border-primary hover:text-primary disabled:opacity-30"
+                                >
+                                  <ChevronRight className="h-3 w-3" />
+                                </button>
+                              </div>
                             )}
                           </div>
-                          {track.description && (
-                            <p className="text-xs leading-relaxed text-muted line-clamp-2">
-                              {track.description}
-                            </p>
-                          )}
                         </div>
-
-                        {!readOnly && (
-                          <div
-                            className="flex shrink-0 items-center gap-0.5"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => openTrackModal(track)}
-                              className="rounded p-1 text-muted hover:bg-surface-alt hover:text-primary"
-                              title="Edit track"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (selectedTrackId === track.id) setSelectedTrackId('all');
-                                onDeleteTrack(track.id);
-                              }}
-                              className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent"
-                              title="Delete track"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2 font-mono text-[11px] text-muted">
-                      <span>
-                        {trackPapers.length} papers · {trackSurveys.length} surveys
-                      </span>
-                      {!readOnly && (
-                        <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => void handleMoveTrack(track.id, -1)}
-                            title="Move left"
-                            className="rounded border border-borderc p-0.5 hover:border-primary hover:text-primary disabled:opacity-30"
-                          >
-                            <ChevronLeft className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === sortedTracks.length - 1}
-                            onClick={() => void handleMoveTrack(track.id, 1)}
-                            title="Move right"
-                            className="rounded border border-borderc p-0.5 hover:border-primary hover:text-primary disabled:opacity-30"
-                          >
-                            <ChevronRight className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </section>
 
           {/* Bottom Section: Research Papers Grid */}
@@ -596,17 +647,20 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div
+                ref={papersGridRef}
+                className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+              >
                 {filteredPapers.map((paper) => {
                   const track = trackMap.get(paper.trackId);
                   const runCount = paper.benchmark?.runs?.length || 0;
                   const latestRun = runCount > 0 ? paper.benchmark.runs[runCount - 1] : null;
 
                   return (
-                    <article
+                    <VelocityTiltCard
                       key={paper.id}
                       onClick={() => onSelectPaper(paper.id)}
-                      className="mclm-card group cursor-pointer p-4 transition hover:border-primary hover:shadow-md flex flex-col justify-between gap-3"
+                      className="mclm-card group cursor-pointer p-4 transition-colors hover:border-primary flex flex-col justify-between gap-3"
                     >
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -659,7 +713,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                           Open →
                         </span>
                       </div>
-                    </article>
+                    </VelocityTiltCard>
                   );
                 })}
               </div>
@@ -667,52 +721,50 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
           </div>
         </div>
       ) : (
-        /* Literature Surveys Hub */
+        /* Survey Collections */
         <div className="space-y-4">
-          <div className="mclm-card flex flex-wrap items-center gap-3 p-4">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
-              <input
-                type="text"
-                value={surveyQuery}
-                onChange={(e) => setSurveyQuery(e.target.value)}
-                placeholder="Search survey title, Zotero key, takeaways, or URL..."
-                className="mclm-input w-full py-2 pl-9 pr-3 text-xs"
-              />
+          <div className="mclm-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <ExpandableSearchInput
+              value={surveyQuery}
+              onChange={setSurveyQuery}
+              ariaLabel="Search survey collections"
+              placeholder="Search survey collections..."
+            />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={surveyTrackFilter}
+                onChange={(e) => setSurveyTrackFilter(e.target.value)}
+                className="mclm-input px-3 py-1.5 text-xs"
+              >
+                <option value="all">All Tracks</option>
+                {tracks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name || t.id}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={surveyStatusFilter}
+                onChange={(e) => setSurveyStatusFilter(e.target.value)}
+                className="mclm-input px-3 py-1.5 text-xs"
+              >
+                <option value="all">All Statuses</option>
+                {SURVEY_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
             </div>
-
-            <select
-              value={surveyTrackFilter}
-              onChange={(e) => setSurveyTrackFilter(e.target.value)}
-              className="mclm-input px-3 py-2 text-xs"
-            >
-              <option value="all">All Tracks</option>
-              {tracks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name || t.id}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={surveyStatusFilter}
-              onChange={(e) => setSurveyStatusFilter(e.target.value)}
-              className="mclm-input px-3 py-2 text-xs"
-            >
-              <option value="all">All Statuses</option>
-              {SURVEY_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="mclm-card overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-borderc bg-surface-alt text-[11px] uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="px-4 py-3">Survey</th>
+                  <th className="px-4 py-3">Survey Collection Item</th>
                   <th className="px-4 py-3">Track</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Zotero Key</th>
@@ -724,7 +776,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 {filteredSurveys.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                      No matching literature surveys.
+                      No matching items in Survey Collections.
                     </td>
                   </tr>
                 ) : (
@@ -804,14 +856,14 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteSurvey(survey.id)}
+                            <HoldToConfirmButton
+                              iconOnly
+                              title="Hold to delete item"
+                              label="Hold to delete survey"
+                              icon={<Trash2 className="h-3.5 w-3.5" />}
+                              onConfirm={() => onDeleteSurvey(survey.id)}
                               className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-accent"
-                              title="Delete survey"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            />
                           </div>
                         </td>
                       )}
@@ -994,7 +1046,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
           <form onSubmit={handleSaveSurveyForm} className="mclm-card w-full max-w-lg p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="font-heading text-base font-bold text-ink">
-                {editingSurvey ? 'Edit Literature Survey' : 'Add Literature Survey'}
+                {editingSurvey ? 'Edit Survey Collection Item' : 'Add to Survey Collections'}
               </h3>
               <button
                 type="button"
