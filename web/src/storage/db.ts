@@ -106,6 +106,39 @@ function mapPaperFromRow(r: PaperRow): Paper {
   };
 }
 
+function sanitizeNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function sanitizeBenchmarkSuite(b: BenchmarkSuite | null | undefined): BenchmarkSuite {
+  if (!b || !Array.isArray(b.runs)) return { runs: [] };
+  return {
+    ...b,
+    seeds: Array.isArray(b.seeds)
+      ? b.seeds.map((s) => Number(s)).filter((n) => Number.isFinite(n))
+      : [],
+    samples_raw: sanitizeNum(b.samples_raw),
+    samples_audited: sanitizeNum(b.samples_audited),
+    samples_removed: sanitizeNum(b.samples_removed),
+    bootstrap_iterations: sanitizeNum(b.bootstrap_iterations),
+    runs: b.runs.map((r, idx) => ({
+      id: r.id || `run-${Date.now()}-${idx}`,
+      name: String(r.name || `Run ${idx + 1}`),
+      auroc_mean: sanitizeNum(r.auroc_mean),
+      auroc_std: sanitizeNum(r.auroc_std),
+      f1_mean: sanitizeNum(r.f1_mean),
+      f1_std: sanitizeNum(r.f1_std),
+      precision: sanitizeNum(r.precision),
+      recall: sanitizeNum(r.recall),
+      latency_ms: sanitizeNum(r.latency_ms),
+      p_value_vs_baseline: sanitizeNum(r.p_value_vs_baseline),
+      notes: typeof r.notes === 'string' ? r.notes : '',
+    })),
+  };
+}
+
 function mapPaperToRow(p: Paper): PaperRow {
   return {
     id: p.id,
@@ -125,7 +158,7 @@ function mapPaperToRow(p: Paper): PaperRow {
     dataset_notes: p.datasetNotes || '',
     methodology_notes: p.methodologyNotes || '',
     links: p.links || [],
-    benchmark: p.benchmark || { runs: [] },
+    benchmark: sanitizeBenchmarkSuite(p.benchmark),
     updated_at: p.updatedAt || new Date().toISOString(),
   };
 }
@@ -222,14 +255,36 @@ export async function removeTrack(id: string): Promise<void> {
 }
 
 export async function putPaper(paper: Paper): Promise<void> {
+  const row = mapPaperToRow(paper);
   const { data, error } = await supabase
     .from('papers')
-    .upsert(mapPaperToRow(paper), { onConflict: 'id' })
-    .select('id');
+    .upsert(row, { onConflict: 'id' })
+    .select('id, benchmark');
   if (error) throw error;
   if (!data || data.length === 0) {
     throw new Error('Paper was not saved. Ensure you are signed in as Admin.');
   }
+}
+
+export async function updatePaperBenchmark(
+  paperId: string,
+  benchmark: BenchmarkSuite,
+  updatedAt = new Date().toISOString()
+): Promise<BenchmarkSuite> {
+  const clean = sanitizeBenchmarkSuite(benchmark);
+  const { data, error } = await supabase
+    .from('papers')
+    .update({ benchmark: clean, updated_at: updatedAt })
+    .eq('id', paperId)
+    .select('id, benchmark');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Benchmark JSON was not saved to Supabase. Ensure you are signed in as Admin and this paper exists in the database.'
+    );
+  }
+  const saved = (data[0] as { benchmark?: BenchmarkSuite }).benchmark;
+  return saved && Array.isArray(saved.runs) ? saved : clean;
 }
 
 export async function removePaper(id: string): Promise<void> {

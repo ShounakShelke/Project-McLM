@@ -78,7 +78,9 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
     () =>
       theme === 'dark'
         ? ['#38BDF8', '#A78BFA', '#34D399', '#FBBF24']
-        : ['#B7202E', '#ED1C24', '#1F2937', '#D97706'],
+        : theme === 'eink'
+          ? ['#D9D4C8', '#8FB39B', '#C7926A', '#9FA8B2']
+          : ['#B7202E', '#ED1C24', '#1F2937', '#D97706'],
     [theme]
   );
 
@@ -110,45 +112,70 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
     setImportOk(null);
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as ImportedBenchmarkJson;
+      const rawParsed = JSON.parse(text) as ImportedBenchmarkJson & {
+        benchmark?: ImportedBenchmarkJson;
+      };
+      const parsed: ImportedBenchmarkJson =
+        Array.isArray(rawParsed?.runs)
+          ? rawParsed
+          : rawParsed?.benchmark && Array.isArray(rawParsed.benchmark.runs)
+            ? rawParsed.benchmark
+            : rawParsed;
+
       if (!parsed || !Array.isArray(parsed.runs)) {
-        throw new Error('Expected JSON with a "runs" array.');
+        throw new Error('Expected JSON with a "runs" array (or { benchmark: { runs: [...] } }).');
       }
+
+      const toFinite = (v: unknown): number | null => {
+        if (v === null || v === undefined || v === '') return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+
       const importedRuns: BenchmarkRun[] = parsed.runs.map((r, idx) => ({
         id: uid('run'),
         name: r.name || `Run ${idx + 1}`,
-        auroc_mean: r.auroc_mean ?? null,
-        auroc_std: r.auroc_std ?? null,
-        f1_mean: r.f1_mean ?? null,
-        f1_std: r.f1_std ?? null,
-        precision: r.precision ?? null,
-        recall: r.recall ?? null,
-        latency_ms: r.latency_ms ?? null,
-        p_value_vs_baseline: r.p_value_vs_baseline ?? null,
-        notes: r.notes || '',
+        auroc_mean: toFinite(r.auroc_mean),
+        auroc_std: toFinite(r.auroc_std),
+        f1_mean: toFinite(r.f1_mean),
+        f1_std: toFinite(r.f1_std),
+        precision: toFinite(r.precision),
+        recall: toFinite(r.recall),
+        latency_ms: toFinite(r.latency_ms),
+        p_value_vs_baseline: toFinite(r.p_value_vs_baseline),
+        notes: typeof r.notes === 'string' ? r.notes : '',
       }));
+
       const next: BenchmarkSuite = {
         paper_id: parsed.paper_id || paperId,
         dataset: parsed.dataset || benchmark.dataset || '',
-        seeds: Array.isArray(parsed.seeds) ? parsed.seeds : benchmark.seeds || [],
+        seeds: Array.isArray(parsed.seeds)
+          ? parsed.seeds.map((s) => Number(s)).filter((n) => Number.isFinite(n))
+          : benchmark.seeds || [],
         model: parsed.model || benchmark.model || '',
         verifier: parsed.verifier || benchmark.verifier || '',
         hardware: parsed.hardware || benchmark.hardware || '',
-        samples_raw: parsed.samples_raw ?? benchmark.samples_raw ?? null,
-        samples_audited: parsed.samples_audited ?? benchmark.samples_audited ?? null,
-        samples_removed: parsed.samples_removed ?? benchmark.samples_removed ?? null,
-        bootstrap_iterations: parsed.bootstrap_iterations ?? benchmark.bootstrap_iterations ?? null,
+        samples_raw: toFinite(parsed.samples_raw) ?? benchmark.samples_raw ?? null,
+        samples_audited: toFinite(parsed.samples_audited) ?? benchmark.samples_audited ?? null,
+        samples_removed: toFinite(parsed.samples_removed) ?? benchmark.samples_removed ?? null,
+        bootstrap_iterations:
+          toFinite(parsed.bootstrap_iterations) ?? benchmark.bootstrap_iterations ?? null,
         generated_at: parsed.generated_at || benchmark.generated_at || '',
         notes: parsed.notes || benchmark.notes || '',
         importedAt: new Date().toISOString(),
+        source_filename: file.name,
         runs: importedRuns,
       };
       setDatasetInput(next.dataset || '');
       setSeedsInput((next.seeds || []).join(', '));
       await onUpdateBenchmark(next);
-      setImportOk(`Imported ${importedRuns.length} benchmark runs from ${file.name}.`);
+      setImportOk(
+        `Saved permanently to database: ${importedRuns.length} benchmark runs from ${file.name}.`
+      );
     } catch (err) {
-      setImportError(String(err));
+      setImportError(
+        err instanceof Error ? `Failed to save benchmark JSON: ${err.message}` : String(err)
+      );
     }
   };
 
@@ -220,11 +247,17 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
       {/* Header & Controls */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <BarChart3 className="h-4 w-4 text-primary" />
             <h3 className="font-heading text-base font-bold text-ink">
               Comparison &amp; Benchmark Dashboard
             </h3>
+            {runs.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-positive/40 bg-positive/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-positive">
+                <Check className="h-3 w-3" />
+                Saved in DB · {benchmark.source_filename || `${runs.length} runs`}
+              </span>
+            )}
           </div>
           {!editingMeta ? (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">

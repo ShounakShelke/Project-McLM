@@ -83,7 +83,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
     }
   }, [paper]);
 
-  const flushSave = useCallback(async (overrideDraft?: Paper) => {
+  const flushSave = useCallback(async (overrideDraft?: Paper, rethrow = false) => {
     if (readOnly) return;
     if (timerRef.current) {
       window.clearTimeout(timerRef.current);
@@ -106,6 +106,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       dirtyRef.current = true;
       setSaveState('error');
       setSaveError(err instanceof Error ? err.message : String(err));
+      if (rethrow) throw err;
     }
   }, [readOnly]);
 
@@ -145,7 +146,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       benchmark: nextBenchmark,
       updatedAt: new Date().toISOString(),
     };
-    await flushSave(updated);
+    await flushSave(updated, true);
   };
 
   const handleBackClick = async () => {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { BackupDrawer } from './components/BackupDrawer';
 import { LibraryView } from './components/LibraryView';
@@ -102,7 +102,13 @@ export const App: React.FC = () => {
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>(PRE_SEEDED_LIBRARY_DOCS);
 
+  // Guard against silent focus/visibility refreshes overwriting in-flight saves (e.g. benchmark JSON uploads)
+  const inFlightMutationsRef = useRef(0);
+  const mutationVersionRef = useRef(0);
+
   const refreshWorkspace = useCallback(async (silent = false) => {
+    if (silent && inFlightMutationsRef.current > 0) return;
+    const versionAtStart = mutationVersionRef.current;
     if (!silent) setLoading(true);
     setSyncing(true);
     setDbError(null);
@@ -112,6 +118,9 @@ export const App: React.FC = () => {
         listLiteratureDrafts(),
         listLibraryDocuments(),
       ]);
+      // Discard stale background refresh if a mutation happened while fetching
+      if (silent && versionAtStart !== mutationVersionRef.current) return;
+
       const overlay = loadPaperMetaOverlay();
       const enrichedPapers = workspace.papers.map((p) => {
         const canonical = TRACK1_PAPERS_2025_2026.find((cp) => cp.id === p.id);
@@ -149,18 +158,30 @@ export const App: React.FC = () => {
 
   const handleManualSync = useCallback(async () => {
     if (!sessionRole) return;
+    if (inFlightMutationsRef.current > 0) return;
+
     if (sessionRole === 'shounak') {
       await supabase.auth.getSession();
       try {
+        // Non-destructive seed check: ONLY insert missing seed papers/surveys!
+        // NEVER overwrite existing Supabase rows (protects uploaded benchmark_results.json, edits, notes & URLs).
+        const existing = await initAndLoadWorkspace();
+        const existingPaperIds = new Set(existing.papers.map((p) => p.id));
+        const existingSurveyIds = new Set(existing.surveys.map((s) => s.id));
+
         savePaperMetaOverlay(TRACK1_PAPERS_2025_2026);
         for (const p of TRACK1_PAPERS_2025_2026) {
-          await putPaper(p);
+          if (!existingPaperIds.has(p.id)) {
+            await putPaper(p);
+          }
         }
         for (const s of TRACK1_SURVEYS_2025_2026) {
-          await putSurvey(s);
+          if (!existingSurveyIds.has(s.id)) {
+            await putSurvey(s);
+          }
         }
       } catch {
-        // Continue with workspace refresh even if a single row fails
+        // Continue with workspace refresh even if a single seed insert fails
       }
     }
     await refreshWorkspace(true);
@@ -308,12 +329,17 @@ export const App: React.FC = () => {
 
   const runMutation = async (fn: () => Promise<void>) => {
     setDbError(null);
+    inFlightMutationsRef.current += 1;
+    mutationVersionRef.current += 1;
     try {
       await fn();
+      mutationVersionRef.current += 1;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setDbError(msg);
       throw err;
+    } finally {
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
     }
   };
 

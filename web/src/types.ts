@@ -52,6 +52,7 @@ export interface BenchmarkSuite {
   generated_at?: string;
   notes?: string;
   importedAt?: string;
+  source_filename?: string;
   runs: BenchmarkRun[];
 }
 
