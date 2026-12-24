@@ -22,11 +22,16 @@ import {
   removeLibraryDocument,
   removeLiteratureDraft,
   removePaper,
+  removePapers,
   removeSurvey,
+  removeSurveys,
   removeTrack,
   replaceWorkspaceData,
   resetToStarterSeed,
   setPreference,
+  updatePapersBatch,
+  updateSurveysBatch,
+  upsertPapersBatch,
 } from './storage/db';
 import { supabase } from './storage/supabaseClient';
 import type {
@@ -34,8 +39,10 @@ import type {
   LibraryDocument,
   LiteratureDraft,
   Paper,
+  PaperStatus,
   SessionRole,
   Survey,
+  SurveyStatus,
   ThemeMode,
   Track,
   WorkspaceData,
@@ -370,6 +377,47 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleBulkUpdatePapers = async (
+    ids: string[],
+    patch: { trackId?: string; status?: PaperStatus }
+  ) => {
+    if (!isAdmin || ids.length === 0) return;
+    await runMutation(async () => {
+      const updated = await updatePapersBatch(ids, patch);
+      const updatedMap = new Map(updated.map((p) => [p.id, p]));
+      setData((prev) => ({
+        ...prev,
+        papers: prev.papers.map((p) => updatedMap.get(p.id) || p),
+      }));
+    });
+  };
+
+  const handleBulkDuplicatePapers = async (newPapers: Paper[]) => {
+    if (!isAdmin || newPapers.length === 0) return;
+    await runMutation(async () => {
+      const saved = await upsertPapersBatch(newPapers);
+      setData((prev) => ({
+        ...prev,
+        papers: [...saved, ...prev.papers],
+      }));
+    });
+  };
+
+  const handleBulkDeletePapers = async (ids: string[]) => {
+    if (!isAdmin || ids.length === 0) return;
+    const idSet = new Set(ids);
+    await runMutation(async () => {
+      await removePapers(ids);
+      setData((prev) => ({
+        ...prev,
+        papers: prev.papers.filter((p) => !idSet.has(p.id)),
+      }));
+      if (selectedPaperId && idSet.has(selectedPaperId)) {
+        setSelectedPaperId(null);
+      }
+    });
+  };
+
   const handleSaveSurvey = async (survey: Survey) => {
     if (!isAdmin) return;
     await runMutation(async () => {
@@ -391,6 +439,33 @@ export const App: React.FC = () => {
       setData((prev) => ({
         ...prev,
         surveys: prev.surveys.filter((s) => s.id !== id),
+      }));
+    });
+  };
+
+  const handleBulkUpdateSurveys = async (
+    ids: string[],
+    patch: { trackId?: string; status?: SurveyStatus }
+  ) => {
+    if (!isAdmin || ids.length === 0) return;
+    await runMutation(async () => {
+      const updated = await updateSurveysBatch(ids, patch);
+      const updatedMap = new Map(updated.map((s) => [s.id, s]));
+      setData((prev) => ({
+        ...prev,
+        surveys: prev.surveys.map((s) => updatedMap.get(s.id) || s),
+      }));
+    });
+  };
+
+  const handleBulkDeleteSurveys = async (ids: string[]) => {
+    if (!isAdmin || ids.length === 0) return;
+    const idSet = new Set(ids);
+    await runMutation(async () => {
+      await removeSurveys(ids);
+      setData((prev) => ({
+        ...prev,
+        surveys: prev.surveys.filter((s) => !idSet.has(s.id)),
       }));
     });
   };
@@ -717,8 +792,13 @@ export const App: React.FC = () => {
                   onDeleteTrack={handleDeleteTrack}
                   onSavePaper={handleSavePaper}
                   onDeletePaper={handleDeletePaper}
+                  onBulkUpdatePapers={handleBulkUpdatePapers}
+                  onBulkDuplicatePapers={handleBulkDuplicatePapers}
+                  onBulkDeletePapers={handleBulkDeletePapers}
                   onSaveSurvey={handleSaveSurvey}
                   onDeleteSurvey={handleDeleteSurvey}
+                  onBulkUpdateSurveys={handleBulkUpdateSurveys}
+                  onBulkDeleteSurveys={handleBulkDeleteSurveys}
                 />
               </motion.div>
             ) : mode === 'studio' ? (

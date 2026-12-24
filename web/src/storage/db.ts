@@ -428,6 +428,48 @@ export async function removePaper(id: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function updatePapersBatch(
+  ids: string[],
+  patch: { trackId?: string; status?: PaperStatus }
+): Promise<Paper[]> {
+  if (ids.length === 0) return [];
+  const updatePayload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.trackId !== undefined) updatePayload.track_id = patch.trackId;
+  if (patch.status !== undefined) updatePayload.status = patch.status;
+
+  const { data, error } = await supabase
+    .from('papers')
+    .update(updatePayload)
+    .in('id', ids)
+    .select('*');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Papers were not updated in Supabase. Ensure you are signed in as Admin.');
+  }
+  return (data as PaperRow[]).map(mapPaperFromRow);
+}
+
+export async function upsertPapersBatch(papers: Paper[]): Promise<Paper[]> {
+  if (papers.length === 0) return [];
+  const { data, error } = await supabase
+    .from('papers')
+    .upsert(papers.map(mapPaperToRow), { onConflict: 'id' })
+    .select('*');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Papers were not saved to Supabase. Ensure you are signed in as Admin.');
+  }
+  return (data as PaperRow[]).map(mapPaperFromRow);
+}
+
+export async function removePapers(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from('papers').delete().in('id', ids);
+  if (error) throw error;
+}
+
 export async function putSurvey(survey: Survey): Promise<Survey> {
   const { data, error } = await supabase
     .from('surveys')
@@ -442,6 +484,35 @@ export async function putSurvey(survey: Survey): Promise<Survey> {
 
 export async function removeSurvey(id: string): Promise<void> {
   const { error } = await supabase.from('surveys').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function updateSurveysBatch(
+  ids: string[],
+  patch: { trackId?: string; status?: SurveyStatus }
+): Promise<Survey[]> {
+  if (ids.length === 0) return [];
+  const updatePayload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.trackId !== undefined) updatePayload.track_id = patch.trackId;
+  if (patch.status !== undefined) updatePayload.status = patch.status;
+
+  const { data, error } = await supabase
+    .from('surveys')
+    .update(updatePayload)
+    .in('id', ids)
+    .select('*');
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Surveys were not updated in Supabase. Ensure you are signed in as Admin.');
+  }
+  return (data as SurveyRow[]).map(mapSurveyFromRow);
+}
+
+export async function removeSurveys(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from('surveys').delete().in('id', ids);
   if (error) throw error;
 }
 
