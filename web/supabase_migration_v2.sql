@@ -42,24 +42,65 @@ alter table public.library_documents enable row level security;
 
 -- Read access for everyone (Guest + Admin)
 drop policy if exists "literature_drafts_public_read" on public.literature_drafts;
-create policy "literature_drafts_public_read"
+drop policy if exists "literature_drafts_select_public" on public.literature_drafts;
+create policy "literature_drafts_select_public"
   on public.literature_drafts for select
+  to anon, authenticated
   using (true);
 
 drop policy if exists "library_documents_public_read" on public.library_documents;
-create policy "library_documents_public_read"
+drop policy if exists "library_documents_select_public" on public.library_documents;
+create policy "library_documents_select_public"
   on public.library_documents for select
+  to anon, authenticated
   using (true);
 
 -- Write access strictly for authenticated Admin (Shounak)
 drop policy if exists "literature_drafts_admin_write" on public.literature_drafts;
-create policy "literature_drafts_admin_write"
-  on public.literature_drafts for all
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+drop policy if exists "literature_drafts_insert_admin" on public.literature_drafts;
+drop policy if exists "literature_drafts_update_admin" on public.literature_drafts;
+drop policy if exists "literature_drafts_delete_admin" on public.literature_drafts;
+
+create policy "literature_drafts_insert_admin"
+  on public.literature_drafts for insert
+  to authenticated
+  with check (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin');
+
+create policy "literature_drafts_update_admin"
+  on public.literature_drafts for update
+  to authenticated
+  using (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin')
+  with check (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin');
+
+create policy "literature_drafts_delete_admin"
+  on public.literature_drafts for delete
+  to authenticated
+  using (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin');
 
 drop policy if exists "library_documents_admin_write" on public.library_documents;
-create policy "library_documents_admin_write"
-  on public.library_documents for all
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+drop policy if exists "library_documents_insert_admin" on public.library_documents;
+drop policy if exists "library_documents_update_admin" on public.library_documents;
+drop policy if exists "library_documents_delete_admin" on public.library_documents;
+
+create policy "library_documents_insert_admin"
+  on public.library_documents for insert
+  to authenticated
+  with check (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin');
+
+create policy "library_documents_update_admin"
+  on public.library_documents for update
+  to authenticated
+  using (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin')
+  with check (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin');
+
+create policy "library_documents_delete_admin"
+  on public.library_documents for delete
+  to authenticated
+  using (COALESCE((((select auth.jwt()) -> 'app_metadata') ->> 'role'), '') = 'admin');
+
+-- Explicit table grants for PostgREST roles
+grant select on table public.literature_drafts to anon, authenticated;
+grant insert, update, delete on table public.literature_drafts to authenticated;
+
+grant select on table public.library_documents to anon, authenticated;
+grant insert, update, delete on table public.library_documents to authenticated;

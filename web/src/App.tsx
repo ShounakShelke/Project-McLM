@@ -101,7 +101,6 @@ export const App: React.FC = () => {
   const [drafts, setDrafts] = useState<LiteratureDraft[]>([]);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>([]);
-  const [studioTablesMissing, setStudioTablesMissing] = useState(false);
 
   // Guard against silent focus/visibility refreshes overwriting in-flight saves
   const inFlightMutationsRef = useRef(0);
@@ -124,7 +123,6 @@ export const App: React.FC = () => {
 
       // Pure DB source of truth — zero hardcoded seed merges or localStorage overlays
       setData(workspace);
-      setStudioTablesMissing(loadedDraftsRes.tableMissing || loadedDocsRes.tableMissing);
 
       const loadedDrafts = loadedDraftsRes.items;
       setDrafts(loadedDrafts);
@@ -733,26 +731,6 @@ export const App: React.FC = () => {
                   Dismiss
                 </button>
               </div>
-            </div>
-          )}
-
-          {isAdmin && studioTablesMissing && (mode === 'studio' || mode === 'library') && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
-              <span>
-                Database-only mode active: run{' '}
-                <code className="font-mono font-semibold">web/supabase_migration_v2.sql</code> in
-                your Supabase SQL Editor to create the{' '}
-                <code className="font-mono">literature_drafts</code> and{' '}
-                <code className="font-mono">library_documents</code> tables so Studio &amp; Library
-                save directly to Postgres.
-              </span>
-              <button
-                type="button"
-                onClick={() => void refreshWorkspace(false)}
-                className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
-              >
-                Re-check DB
-              </button>
             </div>
           )}
 
