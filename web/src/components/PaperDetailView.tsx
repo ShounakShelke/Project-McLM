@@ -34,7 +34,7 @@ interface PaperDetailViewProps {
   theme: ThemeMode;
   readOnly?: boolean;
   onBack: () => void;
-  onSavePaper: (next: Paper) => Promise<void>;
+  onSavePaper: (next: Paper) => Promise<Paper | void>;
   onDeletePaper: (id: string) => Promise<void>;
 }
 
@@ -94,13 +94,18 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       ...target,
       updatedAt: new Date().toISOString(),
     };
-    dirtyRef.current = false;
     latestDraftRef.current = updated;
     setDraft(updated);
     setSaveState('saving');
     setSaveError(null);
     try {
-      await onSaveRef.current(updated);
+      const saved = await onSaveRef.current(updated);
+      // Only mark clean once Postgres confirms the save!
+      dirtyRef.current = false;
+      if (saved) {
+        latestDraftRef.current = saved;
+        setDraft(saved);
+      }
       setSaveState('saved');
     } catch (err) {
       dirtyRef.current = true;

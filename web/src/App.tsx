@@ -7,18 +7,12 @@ import { Navbar } from './components/Navbar';
 import { OverleafStudioView } from './components/OverleafStudioView';
 import { ResearchView } from './components/ResearchView';
 import { WorkspaceSkeletonGrid } from './components/ui/MotionPrimitives';
-import { PRE_SEEDED_LIBRARY_DOCS } from './data/librarySeed';
-import {
-  TRACK1_PAPERS_2025_2026,
-  TRACK1_SURVEYS_2025_2026,
-} from './data/track1Papers2025_2026';
 import {
   clearLegacyIndexedDbWorkspace,
   getPreference,
   initAndLoadWorkspace,
   listLibraryDocuments,
   listLiteratureDrafts,
-  loadPaperMetaOverlay,
   putLibraryDocument,
   putLiteratureDraft,
   putPaper,
@@ -32,7 +26,6 @@ import {
   removeTrack,
   replaceWorkspaceData,
   resetToStarterSeed,
-  savePaperMetaOverlay,
   setPreference,
 } from './storage/db';
 import { supabase } from './storage/supabaseClient';
@@ -100,9 +93,10 @@ export const App: React.FC = () => {
   });
   const [drafts, setDrafts] = useState<LiteratureDraft[]>([]);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
-  const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>(PRE_SEEDED_LIBRARY_DOCS);
+  const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>([]);
+  const [studioTablesMissing, setStudioTablesMissing] = useState(false);
 
-  // Guard against silent focus/visibility refreshes overwriting in-flight saves (e.g. benchmark JSON uploads)
+  // Guard against silent focus/visibility refreshes overwriting in-flight saves
   const inFlightMutationsRef = useRef(0);
   const mutationVersionRef = useRef(0);
 
@@ -113,7 +107,7 @@ export const App: React.FC = () => {
     setSyncing(true);
     setDbError(null);
     try {
-      const [workspace, loadedDrafts, loadedDocs] = await Promise.all([
+      const [workspace, loadedDraftsRes, loadedDocsRes] = await Promise.all([
         initAndLoadWorkspace(),
         listLiteratureDrafts(),
         listLibraryDocuments(),
@@ -121,30 +115,17 @@ export const App: React.FC = () => {
       // Discard stale background refresh if a mutation happened while fetching
       if (silent && versionAtStart !== mutationVersionRef.current) return;
 
-      const overlay = loadPaperMetaOverlay();
-      const enrichedPapers = workspace.papers.map((p) => {
-        const canonical = TRACK1_PAPERS_2025_2026.find((cp) => cp.id === p.id);
-        const meta = overlay[p.id];
-        return canonical ? { ...canonical, ...p, ...(meta || {}) } : { ...p, ...(meta || {}) };
-      });
-      setData({ ...workspace, papers: enrichedPapers });
+      // Pure DB source of truth — zero hardcoded seed merges or localStorage overlays
+      setData(workspace);
+      setStudioTablesMissing(loadedDraftsRes.tableMissing || loadedDocsRes.tableMissing);
 
-      if (loadedDrafts.length > 0) {
-        setDrafts(loadedDrafts);
-        setActiveDraftId((cur) => (cur && loadedDrafts.some((d) => d.id === cur) ? cur : loadedDrafts[0].id));
-      } else {
-        setDrafts([]);
-        setActiveDraftId(null);
-      }
+      const loadedDrafts = loadedDraftsRes.items;
+      setDrafts(loadedDrafts);
+      setActiveDraftId((cur) =>
+        cur && loadedDrafts.some((d) => d.id === cur) ? cur : loadedDrafts[0]?.id || null
+      );
 
-      if (loadedDocs.length > 0) {
-        const byId = new Map<string, LibraryDocument>();
-        for (const d of PRE_SEEDED_LIBRARY_DOCS) byId.set(d.id, d);
-        for (const d of loadedDocs) byId.set(d.id, d);
-        setLibraryDocs(Array.from(byId.values()));
-      } else {
-        setLibraryDocs(PRE_SEEDED_LIBRARY_DOCS);
-      }
+      setLibraryDocs(loadedDocsRes.items);
       setLastSyncedAt(new Date().toISOString());
     } catch (err) {
       setDbError(
@@ -159,30 +140,8 @@ export const App: React.FC = () => {
   const handleManualSync = useCallback(async () => {
     if (!sessionRole) return;
     if (inFlightMutationsRef.current > 0) return;
-
     if (sessionRole === 'shounak') {
       await supabase.auth.getSession();
-      try {
-        // Non-destructive seed check: ONLY insert missing seed papers/surveys!
-        // NEVER overwrite existing Supabase rows (protects uploaded benchmark_results.json, edits, notes & URLs).
-        const existing = await initAndLoadWorkspace();
-        const existingPaperIds = new Set(existing.papers.map((p) => p.id));
-        const existingSurveyIds = new Set(existing.surveys.map((s) => s.id));
-
-        savePaperMetaOverlay(TRACK1_PAPERS_2025_2026);
-        for (const p of TRACK1_PAPERS_2025_2026) {
-          if (!existingPaperIds.has(p.id)) {
-            await putPaper(p);
-          }
-        }
-        for (const s of TRACK1_SURVEYS_2025_2026) {
-          if (!existingSurveyIds.has(s.id)) {
-            await putSurvey(s);
-          }
-        }
-      } catch {
-        // Continue with workspace refresh even if a single seed insert fails
-      }
     }
     await refreshWorkspace(true);
   }, [sessionRole, refreshWorkspace]);
@@ -361,12 +320,12 @@ export const App: React.FC = () => {
   const handleSaveTrack = async (track: Track) => {
     if (!isAdmin) return;
     await runMutation(async () => {
-      await putTrack(track);
+      const saved = await putTrack(track);
       setData((prev) => {
-        const exists = prev.tracks.some((t) => t.id === track.id);
+        const exists = prev.tracks.some((t) => t.id === saved.id);
         const tracks = exists
-          ? prev.tracks.map((t) => (t.id === track.id ? track : t))
-          : [...prev.tracks, track];
+          ? prev.tracks.map((t) => (t.id === saved.id ? saved : t))
+          : [...prev.tracks, saved];
         tracks.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         return { ...prev, tracks };
       });
@@ -384,18 +343,20 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleSavePaper = async (paper: Paper) => {
-    if (!isAdmin) return;
+  const handleSavePaper = async (paper: Paper): Promise<Paper> => {
+    if (!isAdmin) return paper;
+    let savedRow: Paper = paper;
     await runMutation(async () => {
-      await putPaper(paper);
+      savedRow = await putPaper(paper);
       setData((prev) => {
-        const exists = prev.papers.some((p) => p.id === paper.id);
+        const exists = prev.papers.some((p) => p.id === savedRow.id);
         const papers = exists
-          ? prev.papers.map((p) => (p.id === paper.id ? paper : p))
-          : [...prev.papers, paper];
+          ? prev.papers.map((p) => (p.id === savedRow.id ? savedRow : p))
+          : [...prev.papers, savedRow];
         return { ...prev, papers };
       });
     });
+    return savedRow;
   };
 
   const handleDeletePaper = async (id: string) => {
@@ -412,12 +373,12 @@ export const App: React.FC = () => {
   const handleSaveSurvey = async (survey: Survey) => {
     if (!isAdmin) return;
     await runMutation(async () => {
-      await putSurvey(survey);
+      const saved = await putSurvey(survey);
       setData((prev) => {
-        const exists = prev.surveys.some((s) => s.id === survey.id);
+        const exists = prev.surveys.some((s) => s.id === saved.id);
         const surveys = exists
-          ? prev.surveys.map((s) => (s.id === survey.id ? survey : s))
-          : [...prev.surveys, survey];
+          ? prev.surveys.map((s) => (s.id === saved.id ? saved : s))
+          : [...prev.surveys, saved];
         return { ...prev, surveys };
       });
     });
@@ -454,64 +415,79 @@ export const App: React.FC = () => {
 
   const handleSaveLibraryDoc = async (doc: LibraryDocument) => {
     if (!isAdmin) return;
-    await putLibraryDocument(doc);
-    setLibraryDocs((prev) => {
-      const exists = prev.some((d) => d.id === doc.id);
-      return exists ? prev.map((d) => (d.id === doc.id ? doc : d)) : [doc, ...prev];
+    await runMutation(async () => {
+      const saved = await putLibraryDocument(doc);
+      setLibraryDocs((prev) => {
+        const exists = prev.some((d) => d.id === saved.id);
+        return exists ? prev.map((d) => (d.id === saved.id ? saved : d)) : [saved, ...prev];
+      });
     });
   };
 
   const handleDeleteLibraryDoc = async (id: string) => {
     if (!isAdmin) return;
-    await removeLibraryDocument(id);
-    setLibraryDocs((prev) => prev.filter((d) => d.id !== id));
+    await runMutation(async () => {
+      await removeLibraryDocument(id);
+      setLibraryDocs((prev) => prev.filter((d) => d.id !== id));
+    });
   };
 
-  // Unified save: every LM-Studio save automatically syncs its matching card in Library (in place, zero duplicates)
+  // Unified DB save: every LM-Studio save persists to Supabase `literature_drafts` + `library_documents`
   const handleSaveDraft = async (draft: LiteratureDraft, syncToLibrary = true) => {
     if (!isAdmin) return;
     const libDocId = draft.libraryDocId || `lib-studio-${draft.id}`;
     const normalizedDraft: LiteratureDraft = { ...draft, libraryDocId: libDocId };
 
-    await putLiteratureDraft(normalizedDraft);
-    setDrafts((prev) => {
-      const exists = prev.some((d) => d.id === normalizedDraft.id);
-      return exists
-        ? prev.map((d) => (d.id === normalizedDraft.id ? normalizedDraft : d))
-        : [normalizedDraft, ...prev];
-    });
-    setActiveDraftId(normalizedDraft.id);
+    await runMutation(async () => {
+      const savedDraft = await putLiteratureDraft(normalizedDraft);
+      const mergedDraft: LiteratureDraft = {
+        ...normalizedDraft,
+        ...savedDraft,
+        libraryDocId: libDocId,
+      };
+      setDrafts((prev) => {
+        const exists = prev.some((d) => d.id === mergedDraft.id);
+        return exists
+          ? prev.map((d) => (d.id === mergedDraft.id ? mergedDraft : d))
+          : [mergedDraft, ...prev];
+      });
+      setActiveDraftId(mergedDraft.id);
 
-    if (syncToLibrary) {
-      const primaryFile =
-        normalizedDraft.files.find((f) => f.language !== 'bibtex') || normalizedDraft.files[0];
-      if (primaryFile) {
-        const isLatex = (normalizedDraft.formatLock || primaryFile.language) === 'latex';
-        const existingLib = libraryDocs.find((d) => d.id === libDocId);
-        const now = new Date().toISOString();
-        const syncedDoc: LibraryDocument = {
-          id: libDocId,
-          trackId: normalizedDraft.trackId || existingLib?.trackId || 'track-1',
-          filename: existingLib?.filename || primaryFile.name || (isLatex ? 'main.tex' : 'document.md'),
-          title: normalizedDraft.title || existingLib?.title || 'Untitled Document',
-          category: existingLib?.category || 'Studio Draft',
-          format: isLatex ? 'latex' : 'markdown',
-          editableFormat: isLatex ? 'latex' : 'markdown',
-          content: primaryFile.content,
-          tags: Array.from(
-            new Set([
-              ...(existingLib?.tags || []),
-              'LM-Studio',
-              isLatex ? 'LaTeX' : 'Markdown',
-            ])
-          ),
-          summary: existingLib?.summary || summarizeText(primaryFile.content),
-          createdAt: existingLib?.createdAt || normalizedDraft.createdAt || now,
-          updatedAt: now,
-        };
-        await handleSaveLibraryDoc(syncedDoc);
+      if (syncToLibrary) {
+        const primaryFile =
+          mergedDraft.files.find((f) => f.language !== 'bibtex') || mergedDraft.files[0];
+        if (primaryFile) {
+          const isLatex = (mergedDraft.formatLock || primaryFile.language) === 'latex';
+          const existingLib = libraryDocs.find((d) => d.id === libDocId);
+          const now = new Date().toISOString();
+          const syncedDoc: LibraryDocument = {
+            id: libDocId,
+            trackId: mergedDraft.trackId || existingLib?.trackId || 'track-1',
+            filename: existingLib?.filename || primaryFile.name || (isLatex ? 'main.tex' : 'document.md'),
+            title: mergedDraft.title || existingLib?.title || 'Untitled Document',
+            category: existingLib?.category || 'Studio Draft',
+            format: isLatex ? 'latex' : 'markdown',
+            editableFormat: isLatex ? 'latex' : 'markdown',
+            content: primaryFile.content,
+            tags: Array.from(
+              new Set([
+                ...(existingLib?.tags || []),
+                'LM-Studio',
+                isLatex ? 'LaTeX' : 'Markdown',
+              ])
+            ),
+            summary: existingLib?.summary || summarizeText(primaryFile.content),
+            createdAt: existingLib?.createdAt || mergedDraft.createdAt || now,
+            updatedAt: now,
+          };
+          const savedLib = await putLibraryDocument(syncedDoc);
+          setLibraryDocs((prev) => {
+            const exists = prev.some((d) => d.id === savedLib.id);
+            return exists ? prev.map((d) => (d.id === savedLib.id ? savedLib : d)) : [savedLib, ...prev];
+          });
+        }
       }
-    }
+    });
   };
 
   const handleDeleteDraft = async (id: string) => {
@@ -682,6 +658,26 @@ export const App: React.FC = () => {
                   Dismiss
                 </button>
               </div>
+            </div>
+          )}
+
+          {isAdmin && studioTablesMissing && (mode === 'studio' || mode === 'library') && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
+              <span>
+                Database-only mode active: run{' '}
+                <code className="font-mono font-semibold">web/supabase_migration_v2.sql</code> in
+                your Supabase SQL Editor to create the{' '}
+                <code className="font-mono">literature_drafts</code> and{' '}
+                <code className="font-mono">library_documents</code> tables so Studio &amp; Library
+                save directly to Postgres.
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshWorkspace(false)}
+                className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
+              >
+                Re-check DB
+              </button>
             </div>
           )}
 

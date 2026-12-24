@@ -47,7 +47,7 @@ interface ResearchViewProps {
   onSelectPaper: (id: string | null) => void;
   onSaveTrack: (track: Track) => Promise<void>;
   onDeleteTrack: (id: string) => Promise<void>;
-  onSavePaper: (paper: Paper) => Promise<void>;
+  onSavePaper: (paper: Paper) => Promise<Paper | void>;
   onDeletePaper: (id: string) => Promise<void>;
   onSaveSurvey: (survey: Survey) => Promise<void>;
   onDeleteSurvey: (id: string) => Promise<void>;
