@@ -81,13 +81,17 @@ export const App: React.FC = () => {
     const saved = getPreference<string>('activeMode', 'research');
     return saved === 'studio' || saved === 'library' ? saved : 'research';
   });
-  const [theme, setTheme] = useState<ThemeMode>(() => getPreference<ThemeMode>('theme', 'light'));
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = getPreference<string>('theme', 'light');
+    return saved === 'dark' || saved === 'eink' ? saved : 'light';
+  });
   const [backupOpen, setBackupOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
   const [legacyData, setLegacyData] = useState<WorkspaceData | null>(null);
   const [migratingLegacy, setMigratingLegacy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [studioOpenEditorToken, setStudioOpenEditorToken] = useState(0);
 
   const [data, setData] = useState<WorkspaceData>({
     tracks: [],
@@ -250,12 +254,16 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.remove('dark', 'eink');
     if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
+    else if (theme === 'eink') root.classList.add('eink');
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#0B0F17' : '#FFFFFF');
+      metaTheme.setAttribute(
+        'content',
+        theme === 'dark' ? '#0B0F17' : theme === 'eink' ? '#141413' : '#FFFFFF'
+      );
     }
   }, [theme]);
 
@@ -293,7 +301,7 @@ export const App: React.FC = () => {
   };
 
   const handleToggleTheme = () => {
-    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
+    const next: ThemeMode = theme === 'light' ? 'dark' : theme === 'dark' ? 'eink' : 'light';
     setTheme(next);
     setPreference('theme', next);
   };
@@ -510,6 +518,7 @@ export const App: React.FC = () => {
     );
     if (existing) {
       setActiveDraftId(existing.id);
+      setStudioOpenEditorToken((n) => n + 1);
       handleModeChange('studio');
       return;
     }
@@ -574,6 +583,7 @@ export const App: React.FC = () => {
 
     setDrafts((prev) => [newDraft, ...prev.filter((d) => d.id !== draftId)]);
     setActiveDraftId(draftId);
+    setStudioOpenEditorToken((n) => n + 1);
     if (isAdmin) void putLiteratureDraft(newDraft);
     handleModeChange('studio');
   };
@@ -618,7 +628,7 @@ export const App: React.FC = () => {
           onSignOut={handleSignOut}
         />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 sm:pb-6 space-y-4">
+        <main className="mx-auto w-full max-w-none flex-1 px-3 py-4 pb-24 sm:px-5 lg:px-6 sm:py-5 sm:pb-6 space-y-4">
           {isAdmin && legacyData && (
             <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
               <span>
@@ -701,6 +711,7 @@ export const App: React.FC = () => {
                   drafts={drafts}
                   libraryDocs={libraryDocs}
                   activeDraftId={activeDraftId}
+                  openEditorToken={studioOpenEditorToken}
                   readOnly={!isAdmin}
                   onSelectDraft={setActiveDraftId}
                   onSaveDraft={handleSaveDraft}
@@ -734,6 +745,10 @@ export const App: React.FC = () => {
             open={backupOpen}
             onClose={() => setBackupOpen(false)}
             data={data}
+            libraryCount={libraryDocs.length}
+            draftCount={drafts.length}
+            theme={theme}
+            lastSyncedAt={lastSyncedAt}
             onRestoreData={handleRestoreData}
             onResetSeed={handleResetSeed}
           />

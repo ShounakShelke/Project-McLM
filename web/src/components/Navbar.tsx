@@ -7,16 +7,19 @@ import {
   Heart,
   Library,
   LogOut,
-  Moon,
   RefreshCw,
   ShieldCheck,
-  Sun,
   User,
 } from 'lucide-react';
 import type { AppMode, SessionRole, ThemeMode } from '../types';
 import { formatDateTime } from '../utils/helpers';
 import { McLMLogo } from './McLMLogo';
-import { ProgressActionButton, ToggleSquashButton } from './ui/MotionPrimitives';
+import { ThemeCycleButton } from './ui/ActionDialogs';
+import {
+  MagneticButton,
+  ProgressActionButton,
+  ToggleSquashButton,
+} from './ui/MotionPrimitives';
 
 interface NavbarProps {
   mode: AppMode;
@@ -59,20 +62,20 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="mclm-liquid-glass sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5">
-          {/* Custom McLM Logo + Brand */}
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <McLMLogo variant="compact" className="text-ink shrink-0" />
+        <div className="mx-auto flex w-full max-w-none items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-6 sm:py-3.5">
+          {/* Custom McLM Logo + Brand (Larger Topbar) */}
+          <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
+            <McLMLogo variant="compact" className="text-ink shrink-0 scale-110" />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="truncate font-heading text-base font-bold tracking-tight text-ink sm:text-lg">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate font-heading text-lg font-bold tracking-tight text-ink sm:text-xl">
                   Project McLM
                 </span>
-                <span className="hidden lg:inline-flex items-center rounded-full border border-borderc bg-surface-alt px-2 py-0.5 font-mono text-[10px] font-medium text-muted">
+                <span className="hidden lg:inline-flex items-center rounded-full border border-borderc bg-surface-alt px-2.5 py-0.5 font-mono text-[11px] font-semibold text-muted">
                   v2.1
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:px-2 ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold sm:px-2.5 ${
                     isAdmin
                       ? 'border-primary/40 bg-primary/10 text-primary'
                       : 'border-borderc bg-surface-alt text-muted'
@@ -80,18 +83,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   {isAdmin ? (
                     <>
-                      <ShieldCheck className="h-3 w-3" /> Admin
+                      <ShieldCheck className="h-3.5 w-3.5" /> Admin
                     </>
                   ) : (
                     <>
-                      <User className="h-3 w-3" />
+                      <User className="h-3.5 w-3.5" />
                       <span className="sm:hidden">Guest</span>
                       <span className="hidden sm:inline">Guest · Read-Only</span>
                     </>
                   )}
                 </span>
               </div>
-              <p className="hidden sm:block text-xs text-muted">
+              <p className="hidden sm:block text-xs text-muted mt-0.5">
                 Made with{' '}
                 <Heart className="inline h-3 w-3 fill-red-500 text-red-500 align-text-bottom" />{' '}
                 by Shounak Shelke
@@ -99,19 +102,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Desktop 3-Mode Pill Switcher with Tab Pill Glide */}
+          {/* Desktop 3-Mode Pill Switcher (Larger + Tab Pill Glide) */}
           <nav
             aria-label="Workspace Mode"
-            className="hidden sm:flex items-center rounded-full border border-borderc bg-surface-alt p-1"
+            className="hidden sm:flex items-center rounded-full border border-borderc bg-surface-alt p-1.5 gap-1"
           >
             {NAV_ITEMS.map(({ mode: itemMode, label, icon: Icon }) => {
               const active = mode === itemMode;
               return (
-                <button
+                <ToggleSquashButton
                   key={itemMode}
-                  type="button"
                   onClick={() => onModeChange(itemMode)}
-                  className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`relative flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors ${
                     active ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
                   }`}
                 >
@@ -122,77 +124,61 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="absolute inset-0 rounded-full bg-primary shadow-sm"
                     />
                   )}
-                  <Icon className="relative z-10 h-3.5 w-3.5" />
+                  <Icon className="relative z-10 h-4 w-4" />
                   <span className="relative z-10">{label}</span>
-                </button>
+                </ToggleSquashButton>
               );
             })}
           </nav>
 
-          {/* Actions: Sync + Backup + Theme + Sign Out */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Larger Actions: Sync + The Skrewer + 3-Way Theme Cycle + Sign Out */}
+          <div className="flex shrink-0 items-center gap-2">
             <ProgressActionButton
+              magnetic
               onAction={onSync}
               disabled={syncing}
-              idleIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-primary' : ''}`} />}
+              idleIcon={<RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-primary' : ''}`} />}
               idleLabel={syncing ? 'Syncing' : 'Sync'}
               loadingLabel="Syncing"
               successLabel="Synced"
               title={
                 lastSyncedAt
                   ? `Sync with Supabase (Last synced: ${formatDateTime(lastSyncedAt)}${
-                      isAdmin ? ' · Auto-syncs hourly' : ''
+                      isAdmin ? ' · Active auto-sync' : ''
                     })`
                   : 'Sync with Supabase'
               }
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary disabled:opacity-60"
+              className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-xl border border-borderc bg-surface px-3.5 text-xs font-semibold text-ink transition hover:border-primary hover:text-primary disabled:opacity-60"
             />
 
             {isAdmin && (
-              <button
+              <MagneticButton
                 type="button"
                 onClick={onOpenBackup}
-                title="Backup (.json / .sqlite)"
-                aria-label="Backup"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-borderc bg-surface text-ink transition hover:border-primary hover:text-primary"
+                title="The Skrewer — Backups, Details & GitHub"
+                aria-label="The Skrewer"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-borderc bg-surface px-2.5 lg:px-3.5 text-xs font-semibold text-ink transition hover:border-primary hover:text-primary"
               >
-                <Database className="h-3.5 w-3.5" />
-              </button>
+                <Database className="h-4 w-4 text-primary" />
+                <span className="hidden lg:inline">The Skrewer</span>
+              </MagneticButton>
             )}
 
-            <ToggleSquashButton
-              onClick={onToggleTheme}
-              title={
-                theme === 'light'
-                  ? 'Switch to Studio Dark Theme'
-                  : 'Switch to General Light Theme'
-              }
-              aria-label="Toggle theme"
-              className="inline-flex h-8 w-8 sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-borderc bg-surface sm:px-2.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary"
-            >
-              {theme === 'light' ? (
-                <>
-                  <Moon className="h-3.5 w-3.5 text-primary" />
-                  <span className="hidden md:inline">Light</span>
-                </>
-              ) : (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-primary" />
-                  <span className="hidden md:inline">Dark</span>
-                </>
-              )}
-            </ToggleSquashButton>
+            <ThemeCycleButton
+              theme={theme}
+              onToggle={onToggleTheme}
+              className="h-10 w-10 sm:w-auto sm:px-3.5 text-xs"
+            />
 
-            <button
-              type="button"
+            <ToggleSquashButton
               onClick={onSignOut}
               title="Sign out and switch profile"
               aria-label="Sign out"
-              className="inline-flex h-8 w-8 sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-borderc bg-surface sm:px-3 text-xs font-medium text-ink transition hover:border-accent hover:text-accent"
+              className="inline-flex h-10 w-10 sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-borderc bg-surface sm:px-3.5 text-xs font-semibold text-ink transition hover:border-accent hover:text-accent"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-4 w-4" />
               <span className="hidden sm:inline">Sign Out</span>
-            </button>
+            </ToggleSquashButton>
           </div>
         </div>
       </header>
@@ -202,7 +188,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         aria-label="Mobile Navigation"
         className="mclm-liquid-glass sm:hidden fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-3 h-14">
+        <div className="grid grid-cols-3 h-16">
           {NAV_ITEMS.map(({ mode: itemMode, shortLabel, icon: Icon }) => {
             const active = mode === itemMode;
             return (
@@ -210,7 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 key={itemMode}
                 type="button"
                 onClick={() => onModeChange(itemMode)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
                   active ? 'text-primary' : 'text-muted'
                 }`}
               >

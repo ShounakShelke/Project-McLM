@@ -2,12 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Download,
   FileCode2,
   FileText,
   Lock,
   Plus,
-  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -27,12 +25,11 @@ import {
   compileLatexToHtml,
   compileMarkdownToAcademicHtml,
 } from '../utils/latexRenderer';
+import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
 import {
   ExpandableSearchInput,
-  HoldToConfirmButton,
   MagneticButton,
   OriginAwarePopover,
-  ProgressActionButton,
   VelocityTiltCard,
   useStaggerGrid,
 } from './ui/MotionPrimitives';
@@ -462,16 +459,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
 
                     {!readOnly && (
-                      <HoldToConfirmButton
+                      <ConfirmDeleteButton
                         iconOnly
-                        title="Hold to delete document"
-                        label="Hold to delete document"
-                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                        itemTitle={doc.title}
+                        itemType="library document"
+                        title="Delete document"
                         onConfirm={() => {
                           if (modalDocId === doc.id) setModalDocId(null);
                           return onDeleteDocument(doc.id);
                         }}
-                        className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent shrink-0"
+                        className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent shrink-0 inline-flex items-center"
                       />
                     )}
                   </div>
@@ -520,7 +517,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 aria-label={activeDoc.title}
               >
             {/* Liquid Glass Modal Header */}
-            <div className="mclm-liquid-glass border-b px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="mclm-liquid-glass relative z-30 border-b px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex items-center gap-2.5">
                 <span
                   className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
@@ -625,53 +622,48 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </>
                 )}
 
-                <ProgressActionButton
-                  onAction={() =>
-                    downloadPdfFromText(
-                      activeDoc.title,
-                      activeDoc.content,
-                      `${activeDoc.filename.replace(/\.(md|tex|pdf|docx)$/i, '')}.pdf`
-                    )
-                  }
-                  idleIcon={<Download className="h-3 w-3" />}
-                  idleLabel="PDF"
-                  loadingLabel="..."
-                  successLabel="PDF"
-                  className="inline-flex items-center gap-1 rounded-md border border-borderc bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-primary"
-                />
-                <ProgressActionButton
-                  onAction={() =>
-                    downloadDocxFromText(
-                      activeDoc.title,
-                      activeDoc.content,
-                      `${activeDoc.filename.replace(/\.(md|tex|pdf|docx)$/i, '')}.docx`
-                    )
-                  }
-                  idleIcon={<FileText className="h-3 w-3" />}
-                  idleLabel="DOCX"
-                  loadingLabel="..."
-                  successLabel="DOCX"
-                  className="inline-flex items-center gap-1 rounded-md border border-borderc bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-primary"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
+                <DownloadMenuButton
+                  magnetic
+                  origin="top right"
+                  buttonLabel="Download"
+                  options={(() => {
                     const base = activeDoc.filename.replace(/\.(md|tex|pdf|docx)$/i, '');
-                    if (activeDoc.format === 'latex') {
-                      downloadLatex(activeDoc.content, `${base}.tex`);
-                    } else {
-                      downloadMarkdown(
-                        activeDoc.format === 'markdown'
-                          ? activeDoc.content
-                          : convertDecodedTextToMarkdown(activeDoc.title, activeDoc.content),
-                        `${base}.md`
-                      );
-                    }
-                  }}
-                  className="rounded-md border border-borderc bg-surface px-2 py-1 font-mono text-[11px] font-medium text-ink hover:border-primary"
-                >
-                  {activeDoc.format === 'latex' ? '.tex' : '.md'}
-                </button>
+                    return [
+                      {
+                        id: 'pdf',
+                        label: 'A4 PDF Document',
+                        ext: '.pdf',
+                        description: 'Print-ready paginated PDF',
+                        onDownload: () =>
+                          downloadPdfFromText(activeDoc.title, activeDoc.content, `${base}.pdf`),
+                      },
+                      {
+                        id: 'docx',
+                        label: 'Word Document',
+                        ext: '.docx',
+                        description: 'Editable DOCX manuscript',
+                        onDownload: () =>
+                          downloadDocxFromText(activeDoc.title, activeDoc.content, `${base}.docx`),
+                      },
+                      {
+                        id: 'src',
+                        label: activeDoc.format === 'latex' ? 'LaTeX Source' : 'Markdown Source',
+                        ext: activeDoc.format === 'latex' ? '.tex' : '.md',
+                        description: 'Raw editable source file',
+                        onDownload: () =>
+                          activeDoc.format === 'latex'
+                            ? downloadLatex(activeDoc.content, `${base}.tex`)
+                            : downloadMarkdown(
+                                activeDoc.format === 'markdown'
+                                  ? activeDoc.content
+                                  : convertDecodedTextToMarkdown(activeDoc.title, activeDoc.content),
+                                `${base}.md`
+                              ),
+                      },
+                    ];
+                  })()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-borderc bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-primary hover:text-primary"
+                />
                 <button
                   type="button"
                   onClick={() => setModalDocId(null)}

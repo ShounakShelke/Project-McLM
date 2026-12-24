@@ -14,10 +14,10 @@ import {
   Check,
   Edit3,
   Plus,
-  Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { ConfirmDeleteButton } from './ui/ActionDialogs';
 import type {
   BenchmarkRun,
   BenchmarkSuite,
@@ -536,14 +536,14 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteRun(run.id)}
-                              className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent"
+                            <ConfirmDeleteButton
+                              iconOnly
+                              itemTitle={run.name || 'this benchmark run'}
+                              itemType="benchmark run"
                               title="Delete run"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                              onConfirm={() => handleDeleteRun(run.id)}
+                              className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent inline-flex items-center"
+                            />
                           </div>
                         </td>
                       )}

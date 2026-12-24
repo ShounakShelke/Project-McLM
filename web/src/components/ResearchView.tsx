@@ -14,7 +14,6 @@ import {
   Layers,
   Plus,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
 import type {
@@ -27,10 +26,11 @@ import type {
   Track,
 } from '../types';
 import { normalizeExternalUrl, uid } from '../utils/helpers';
+import { filterAndRankPapersNlp } from '../utils/nlpSearch';
 import { PaperDetailView } from './PaperDetailView';
+import { ConfirmDeleteButton } from './ui/ActionDialogs';
 import {
   ExpandableSearchInput,
-  HoldToConfirmButton,
   MagneticButton,
   ToggleSquashButton,
   VelocityTiltCard,
@@ -169,7 +169,8 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   const [newPaperStatus, setNewPaperStatus] = useState<PaperStatus>('Literature Review');
   const [newPaperUrl, setNewPaperUrl] = useState('');
 
-  // Survey Hub filters & modal
+  // Survey Collections filters & modal
+  const [paperQuery, setPaperQuery] = useState('');
   const [surveyQuery, setSurveyQuery] = useState('');
   const [surveyTrackFilter, setSurveyTrackFilter] = useState<string>('all');
   const [surveyStatusFilter, setSurveyStatusFilter] = useState<string>('all');
@@ -195,20 +196,20 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
     return map;
   }, [tracks]);
 
-  const filteredPapers = useMemo(() => {
-    const list =
+  const trackPapersBase = useMemo(
+    () =>
       selectedTrackId === 'all'
-        ? [...papers]
-        : papers.filter((p) => p.trackId === selectedTrackId);
-    return list.sort((a, b) =>
-      (a.code || a.title || '').localeCompare(b.code || b.title || '', undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      })
-    );
-  }, [papers, selectedTrackId]);
+        ? papers
+        : papers.filter((p) => p.trackId === selectedTrackId),
+    [papers, selectedTrackId]
+  );
 
-  useStaggerGrid(papersGridRef, [subTab, selectedTrackId, filteredPapers.length]);
+  const { papers: filteredPapers, matchedTerms: paperMatchedTerms } = useMemo(
+    () => filterAndRankPapersNlp(trackPapersBase, paperQuery, trackMap),
+    [trackPapersBase, paperQuery, trackMap]
+  );
+
+  useStaggerGrid(papersGridRef, [subTab, selectedTrackId, paperQuery, filteredPapers.length]);
 
   const filteredSurveys = useMemo(() => {
     const q = surveyQuery.trim().toLowerCase();
@@ -567,16 +568,16 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                                   >
                                     <Edit3 className="h-3.5 w-3.5" />
                                   </button>
-                                  <HoldToConfirmButton
+                                  <ConfirmDeleteButton
                                     iconOnly
-                                    title="Hold to delete track"
-                                    label="Hold to delete track"
-                                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                                    itemTitle={track.name || 'Untitled Track'}
+                                    itemType="track"
+                                    title="Delete track"
                                     onConfirm={() => {
                                       if (selectedTrackId === track.id) setSelectedTrackId('all');
                                       return onDeleteTrack(track.id);
                                     }}
-                                    className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent"
+                                    className="rounded p-1 text-muted hover:bg-surface-alt hover:text-accent inline-flex items-center"
                                   />
                                 </div>
                               )}
@@ -619,18 +620,33 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
             </AnimatePresence>
           </section>
 
-          {/* Bottom Section: Research Papers Grid */}
+          {/* Bottom Section: Research Papers Grid with NLP Keyword Search Expand */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <Layers className="h-4 w-4 text-primary" />
                 <h2 className="font-heading text-base font-bold text-ink">
                   {selectedTrackId === 'all'
                     ? 'All Research Papers'
                     : trackMap.get(selectedTrackId)?.name || 'Track Papers'}
                 </h2>
+                <span className="font-mono text-xs text-muted">
+                  ({filteredPapers.length} items)
+                </span>
+                {paperMatchedTerms.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                    NLP: {paperMatchedTerms.slice(0, 3).join(', ')}
+                    {paperMatchedTerms.length > 3 ? ` +${paperMatchedTerms.length - 3}` : ''}
+                  </span>
+                )}
               </div>
-              <span className="font-mono text-xs text-muted">{filteredPapers.length} items</span>
+
+              <ExpandableSearchInput
+                value={paperQuery}
+                onChange={setPaperQuery}
+                ariaLabel="Search research papers with NLP"
+                placeholder="Search papers, topics, metrics..."
+              />
             </div>
 
             {filteredPapers.length === 0 ? (
@@ -856,13 +872,13 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                             </button>
-                            <HoldToConfirmButton
+                            <ConfirmDeleteButton
                               iconOnly
-                              title="Hold to delete item"
-                              label="Hold to delete survey"
-                              icon={<Trash2 className="h-3.5 w-3.5" />}
+                              itemTitle={survey.title || 'Untitled Survey Item'}
+                              itemType="survey item"
+                              title="Delete survey item"
                               onConfirm={() => onDeleteSurvey(survey.id)}
-                              className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-accent"
+                              className="rounded p-1.5 text-muted hover:bg-surface-alt hover:text-accent inline-flex items-center"
                             />
                           </div>
                         </td>

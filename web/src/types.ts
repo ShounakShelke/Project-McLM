@@ -1,6 +1,6 @@
 export type AppMode = 'research' | 'studio' | 'library';
 export type ResearchSubTab = 'tracks' | 'surveys';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'eink';
 export type SessionRole = 'shounak' | 'guest';
 
 export type PaperBucket =

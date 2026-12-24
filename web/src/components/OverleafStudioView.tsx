@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bold,
+  Clock,
   Code2,
-  Download,
   Edit3,
   FileCode2,
   FilePlus2,
@@ -17,11 +18,11 @@ import {
   PanelLeftOpen,
   Play,
   Plus,
+  RefreshCw,
   Save,
   Scissors,
   Sigma,
   Table2,
-  Trash2,
   Upload,
   X,
   ZoomIn,
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react';
 import type {
   LibraryDocument,
+  LibraryFormat,
   LiteratureDraft,
   PaperTemplate,
   StudioFile,
@@ -50,19 +52,47 @@ import {
   compileMarkdownToAcademicHtml,
   extractOutline,
 } from '../utils/latexRenderer';
+import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
 import {
-  HoldToConfirmButton,
+  ExpandableSearchInput,
   MagneticButton,
   OriginAwarePopover,
   ProgressActionButton,
   ToggleSquashButton,
+  VelocityTiltCard,
+  useStaggerGrid,
 } from './ui/MotionPrimitives';
 import { PaginatedPaperPreview } from './PaginatedPaperPreview';
+
+const RECENT_LS_KEY = 'mclm_studio_recent_ids';
+
+function readRecentIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_LS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentId(id: string): string[] {
+  const prev = readRecentIds().filter((x) => x !== id);
+  const next = [id, ...prev].slice(0, 3);
+  try {
+    window.localStorage.setItem(RECENT_LS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+  return next;
+}
 
 interface OverleafStudioViewProps {
   drafts: LiteratureDraft[];
   libraryDocs: LibraryDocument[];
   activeDraftId: string | null;
+  openEditorToken?: number;
   readOnly: boolean;
   onSelectDraft: (id: string) => void;
   onSaveDraft: (draft: LiteratureDraft, syncToLibrary?: boolean) => Promise<void>;
@@ -182,6 +212,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
   drafts,
   libraryDocs,
   activeDraftId,
+  openEditorToken = 0,
   readOnly,
   onSelectDraft,
   onSaveDraft,
@@ -189,10 +220,146 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
   onOpenLibraryDoc,
   onSaveLibraryDoc,
 }) => {
+  const [studioView, setStudioView] = useState<'home' | 'editor'>(() =>
+    openEditorToken > 0 ? 'editor' : 'home'
+  );
+  const [recentIds, setRecentIds] = useState<string[]>(() => readRecentIds());
+  const [homeQuery, setHomeQuery] = useState('');
+  const [homeFormat, setHomeFormat] = useState<'all' | LibraryFormat>('all');
+  const [syncState, setSyncState] = useState<'saved' | 'syncing'>('saved');
+  const homeGridRef = useRef<HTMLDivElement>(null);
+  const lastTokenRef = useRef<number>(openEditorToken);
+
   const activeDraft = useMemo(
     () => drafts.find((d) => d.id === activeDraftId) || drafts[0] || null,
     [drafts, activeDraftId]
   );
+
+  // When launched directly from Library ("Edit in LM-Studio"), jump straight to Editor
+  useEffect(() => {
+    if (openEditorToken > 0 && openEditorToken !== lastTokenRef.current) {
+      lastTokenRef.current = openEditorToken;
+      setStudioView('editor');
+      if (activeDraftId) {
+        setRecentIds(recordRecentId(activeDraftId));
+      }
+    }
+  }, [openEditorToken, activeDraftId]);
+
+  // Keep recent 3 items synced whenever opening a draft
+  useEffect(() => {
+    if (studioView === 'editor' && activeDraft?.id) {
+      setRecentIds(recordRecentId(activeDraft.id));
+    }
+  }, [studioView, activeDraft?.id]);
+
+  // Build Recent 3 list combining recent studio drafts & library docs
+  const recentEntries = useMemo(() => {
+    const out: Array<{
+      id: string;
+      kind: 'draft' | 'library';
+      title: string;
+      subtitle: string;
+      format: 'latex' | 'markdown' | 'pdf' | 'docx';
+      updatedAt: string;
+      draft?: LiteratureDraft;
+      libDoc?: LibraryDocument;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const rid of recentIds) {
+      const d = drafts.find((x) => x.id === rid);
+      if (d && !seen.has(d.id)) {
+        seen.add(d.id);
+        const fmt = d.formatLock || (d.files[0]?.language === 'markdown' ? 'markdown' : 'latex');
+        out.push({
+          id: d.id,
+          kind: 'draft',
+          title: d.title,
+          subtitle: d.files[0]?.name || (fmt === 'latex' ? 'main.tex' : 'document.md'),
+          format: fmt,
+          updatedAt: d.updatedAt,
+          draft: d,
+        });
+      } else {
+        const l = libraryDocs.find((x) => x.id === rid);
+        if (l && !seen.has(l.id)) {
+          seen.add(l.id);
+          out.push({
+            id: l.id,
+            kind: 'library',
+            title: l.title,
+            subtitle: l.filename,
+            format: l.format,
+            updatedAt: l.updatedAt,
+            libDoc: l,
+          });
+        }
+      }
+      if (out.length >= 3) break;
+    }
+
+    if (out.length < 3) {
+      const sortedDrafts = [...drafts].sort((a, b) =>
+        (b.updatedAt || '').localeCompare(a.updatedAt || '')
+      );
+      for (const d of sortedDrafts) {
+        if (seen.has(d.id)) continue;
+        seen.add(d.id);
+        const fmt = d.formatLock || (d.files[0]?.language === 'markdown' ? 'markdown' : 'latex');
+        out.push({
+          id: d.id,
+          kind: 'draft',
+          title: d.title,
+          subtitle: d.files[0]?.name || (fmt === 'latex' ? 'main.tex' : 'document.md'),
+          format: fmt,
+          updatedAt: d.updatedAt,
+          draft: d,
+        });
+        if (out.length >= 3) break;
+      }
+    }
+
+    if (out.length < 3) {
+      const sortedDocs = [...libraryDocs].sort((a, b) =>
+        (b.updatedAt || '').localeCompare(a.updatedAt || '')
+      );
+      for (const l of sortedDocs) {
+        if (seen.has(l.id)) continue;
+        seen.add(l.id);
+        out.push({
+          id: l.id,
+          kind: 'library',
+          title: l.title,
+          subtitle: l.filename,
+          format: l.format,
+          updatedAt: l.updatedAt,
+          libDoc: l,
+        });
+        if (out.length >= 3) break;
+      }
+    }
+
+    return out.slice(0, 3);
+  }, [recentIds, drafts, libraryDocs]);
+
+  const filteredHomeDocs = useMemo(() => {
+    const q = homeQuery.trim().toLowerCase();
+    return libraryDocs
+      .filter((d) => {
+        if (homeFormat !== 'all' && d.format !== homeFormat) return false;
+        if (!q) return true;
+        return (
+          d.title.toLowerCase().includes(q) ||
+          d.filename.toLowerCase().includes(q) ||
+          d.category.toLowerCase().includes(q) ||
+          (d.summary || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }, [libraryDocs, homeQuery, homeFormat]);
+
+  useStaggerGrid(homeGridRef, [studioView, homeFormat, homeQuery, filteredHomeDocs.length]);
 
   // Strict Format-Lock derived from the active draft or its primary file
   const lockedFormat: 'latex' | 'markdown' = useMemo(() => {
@@ -430,7 +597,9 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
       };
       await onSaveDraft(newDraft, true);
       setActiveFileId(files[0].id);
+      setRecentIds(recordRecentId(newDraft.id));
       if (isTex) setTemplate(formTemplate);
+      setStudioView('editor');
       flashNotice('Created & synced to Library');
     } else if (activeDraft) {
       const nextLayout: 'twocolumn' | 'onecolumn' =
@@ -457,6 +626,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
   const handleDeleteCurrentDraft = async () => {
     if (readOnly || !activeDraft) return;
     await onDeleteDraft(activeDraft.id);
+    setStudioView('home');
     flashNotice('Draft deleted');
   };
 
@@ -478,6 +648,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
 
   const persistContent = async (nextContent: string, syncLibrary = true) => {
     if (readOnly || !activeDraft || !activeFile) return;
+    setSyncState('syncing');
     const now = new Date().toISOString();
     const nextFiles = activeDraft.files.map((f) =>
       f.id === activeFile.id ? { ...f, content: nextContent, updatedAt: now } : f
@@ -490,8 +661,20 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
       bibtexContent: activeFile.language === 'bibtex' ? nextContent : activeDraft.bibtexContent,
       updatedAt: now,
     };
-    await onSaveDraft(updated, syncLibrary);
-    setIsDirty(false);
+    try {
+      await onSaveDraft(updated, syncLibrary);
+      setIsDirty(false);
+    } finally {
+      setSyncState('saved');
+    }
+  };
+
+  const handleReturnHome = async () => {
+    if (!readOnly && isDirty && activeDraft && activeFile) {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      await persistContent(localContent, true);
+    }
+    setStudioView('home');
   };
 
   const handleEditorChange = (nextContent: string) => {
@@ -610,6 +793,8 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
         };
         await onSaveLibraryDoc(libDoc);
         onOpenLibraryDoc(libDoc, decoded.format === 'latex' ? 'latex' : 'markdown');
+        setRecentIds(recordRecentId(libDoc.id));
+        setStudioView('editor');
         flashNotice(`Imported ${decoded.filename} (${decoded.format === 'latex' ? '.tex' : '.md'} locked)`);
       }
     } catch (err) {
@@ -644,6 +829,8 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
     };
     await onSaveLibraryDoc(libDoc);
     onOpenLibraryDoc(libDoc, targetFormat);
+    setRecentIds(recordRecentId(libDoc.id));
+    setStudioView('editor');
     flashNotice(`Decoded as ${targetFormat === 'latex' ? 'LaTeX (.tex)' : 'Markdown (.md)'}`);
   };
 
@@ -671,10 +858,278 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
   };
 
   return (
-    <div className="mclm-card overflow-hidden flex flex-col min-h-[78vh]">
+    <div className="space-y-5">
+      {/* LM-Studio Hidden Shared Upload Input */}
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept=".md,.markdown,.tex,.latex,.pdf,.docx,.txt"
+        onChange={(e) => void handleFileUpload(e)}
+        className="hidden"
+      />
+
+      {studioView === 'home' ? (
+        /* ============ DEDICATED LM-STUDIO HOME PAGE ============ */
+        <div className="space-y-6">
+          <section className="mclm-card mclm-liquid-glass p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-heading text-xl font-bold text-ink">
+                  LM-Studio Home
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full border border-positive/40 bg-positive/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-positive">
+                  <RefreshCw className={`h-2.5 w-2.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
+                  Active DB Sync
+                </span>
+              </div>
+              <p className="text-xs text-muted leading-relaxed">
+                Pick one of your <strong>3 most recent</strong> documents or open any file from the{' '}
+                <strong>Library</strong>. Every edit auto-syncs to Supabase &amp; Library in place.
+              </p>
+            </div>
+
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-2">
+                <MagneticButton
+                  type="button"
+                  onClick={() => openCreateDocument('latex')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-positive px-3.5 py-2 text-xs font-semibold text-white"
+                >
+                  <FileCode2 className="h-3.5 w-3.5" /> New LaTeX (.tex)
+                </MagneticButton>
+                <MagneticButton
+                  type="button"
+                  onClick={() => openCreateDocument('markdown')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white dark:text-slate-950"
+                >
+                  <FileText className="h-3.5 w-3.5" /> New Markdown (.md)
+                </MagneticButton>
+                <ToggleSquashButton
+                  type="button"
+                  disabled={decodingBusy}
+                  onClick={() => uploadInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-primary disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {decodingBusy ? 'Decoding...' : 'Import File'}
+                </ToggleSquashButton>
+              </div>
+            )}
+          </section>
+
+          {decodeError && (
+            <div className="rounded-xl border border-accent/40 bg-accent/10 px-4 py-2.5 text-xs text-ink flex items-center justify-between">
+              <span>Decode error: {decodeError}</span>
+              <button type="button" onClick={() => setDecodeError(null)} className="text-muted hover:text-ink">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Recent 3 Documents */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-primary" />
+              <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-muted">
+                Recent 3 Documents
+              </h2>
+            </div>
+            {recentEntries.length === 0 ? (
+              <div className="mclm-card border-dashed p-8 text-center text-xs text-muted">
+                No recent documents yet. Create a new file or open one from Library below.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {recentEntries.map((item) => {
+                  const isTex = item.format === 'latex';
+                  return (
+                    <VelocityTiltCard
+                      key={item.id}
+                      onClick={() => {
+                        if (item.kind === 'draft' && item.draft) {
+                          onSelectDraft(item.draft.id);
+                          setRecentIds(recordRecentId(item.draft.id));
+                          setStudioView('editor');
+                        } else if (item.libDoc) {
+                          onOpenLibraryDoc(item.libDoc, isTex ? 'latex' : 'markdown');
+                          setRecentIds(recordRecentId(item.libDoc.id));
+                          setStudioView('editor');
+                        }
+                      }}
+                      className="mclm-card group cursor-pointer p-4 transition-colors hover:border-primary flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                              isTex
+                                ? 'border-positive/40 bg-positive/10 text-positive'
+                                : 'border-primary/40 bg-primary/10 text-primary'
+                            }`}
+                          >
+                            .{isTex ? 'tex' : item.format === 'markdown' ? 'md' : item.format}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted uppercase">
+                            Recent
+                          </span>
+                        </div>
+                        <h3 className="font-heading text-base font-bold text-ink group-hover:text-primary transition line-clamp-2">
+                          {item.title}
+                        </h3>
+                        <p className="font-mono text-[11px] text-muted truncate">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                      <div className="border-t border-borderc pt-3 flex items-center justify-between text-xs">
+                        <span className="font-mono text-[10px] text-muted">
+                          {item.updatedAt
+                            ? new Date(item.updatedAt).toLocaleDateString()
+                            : 'Ready'}
+                        </span>
+                        <span className="font-semibold text-primary group-hover:underline">
+                          Resume Editing →
+                        </span>
+                      </div>
+                    </VelocityTiltCard>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Pick From Library (N × 3 Grid) */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <FileCode2 className="h-4 w-4 text-primary" />
+                <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-muted">
+                  Open From Library ({filteredHomeDocs.length})
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center rounded-lg border border-borderc bg-surface-alt p-0.5 gap-0.5">
+                  {(['all', 'markdown', 'latex', 'pdf', 'docx'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setHomeFormat(fmt)}
+                      className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                        homeFormat === fmt
+                          ? 'bg-surface text-ink shadow-xs'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {fmt === 'all' ? 'All' : fmt === 'markdown' ? '.md' : fmt === 'latex' ? '.tex' : `.${fmt}`}
+                    </button>
+                  ))}
+                </div>
+                <ExpandableSearchInput
+                  value={homeQuery}
+                  onChange={setHomeQuery}
+                  ariaLabel="Search studio library"
+                  placeholder="Search files..."
+                />
+              </div>
+            </div>
+
+            <div
+              ref={homeGridRef}
+              className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+            >
+              {filteredHomeDocs.map((doc) => {
+                const isTex = doc.format === 'latex';
+                const isBinary = doc.format === 'pdf' || doc.format === 'docx';
+                return (
+                  <VelocityTiltCard
+                    key={doc.id}
+                    onClick={() => {
+                      if (!isBinary) {
+                        onOpenLibraryDoc(doc, isTex ? 'latex' : 'markdown');
+                        setRecentIds(recordRecentId(doc.id));
+                        setStudioView('editor');
+                      }
+                    }}
+                    className={`mclm-card group p-4 transition-colors hover:border-primary flex flex-col justify-between gap-3 ${
+                      isBinary ? '' : 'cursor-pointer'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                            isTex
+                              ? 'border-positive/40 bg-positive/10 text-positive'
+                              : 'border-primary/40 bg-primary/10 text-primary'
+                          }`}
+                        >
+                          .{isTex ? 'tex' : doc.format === 'markdown' ? 'md' : doc.format}
+                        </span>
+                        <span className="text-[10px] text-muted truncate">{doc.category}</span>
+                      </div>
+                      <h3 className="font-heading text-sm font-bold text-ink group-hover:text-primary transition line-clamp-2">
+                        {doc.title}
+                      </h3>
+                      <div className="font-mono text-[10px] text-muted truncate">{doc.filename}</div>
+                    </div>
+
+                    <div className="border-t border-borderc pt-2.5 flex items-center justify-between gap-2 text-xs">
+                      {isBinary ? (
+                        <div className="flex w-full gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenLibraryDoc(doc, 'markdown');
+                              setRecentIds(recordRecentId(doc.id));
+                              setStudioView('editor');
+                            }}
+                            className="flex-1 rounded-md bg-primary/15 px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/25"
+                          >
+                            Edit as .md
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenLibraryDoc(doc, 'latex');
+                              setRecentIds(recordRecentId(doc.id));
+                              setStudioView('editor');
+                            }}
+                            className="flex-1 rounded-md bg-positive/15 px-2 py-1 text-[10px] font-semibold text-positive hover:bg-positive/25"
+                          >
+                            Edit as .tex
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-mono text-[10px] text-muted">
+                            {isTex ? 'LaTeX locked' : 'Markdown locked'}
+                          </span>
+                          <span className="font-semibold text-primary group-hover:underline">
+                            Open →
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </VelocityTiltCard>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      ) : (
+        /* ============ EDITOR WORKSPACE ============ */
+        <div className="mclm-card overflow-hidden flex flex-col min-h-[78vh]">
       {/* Liquid Glass Top Toolbar */}
-      <div className="mclm-liquid-glass flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+      <div className="mclm-liquid-glass relative z-30 flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
+          <ToggleSquashButton
+            onClick={() => void handleReturnHome()}
+            title="Save & return to LM-Studio Home"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-borderc bg-surface px-2 text-[11px] font-semibold text-ink hover:border-primary hover:text-primary"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Home
+          </ToggleSquashButton>
+
           <button
             type="button"
             onClick={() => setSidebarOpen((v) => !v)}
@@ -782,13 +1237,6 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                 </button>
               </OriginAwarePopover>
 
-              <input
-                ref={uploadInputRef}
-                type="file"
-                accept=".md,.markdown,.tex,.latex,.pdf,.docx,.txt"
-                onChange={(e) => void handleFileUpload(e)}
-                className="hidden"
-              />
               <button
                 type="button"
                 disabled={decodingBusy}
@@ -810,13 +1258,13 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                   </button>
-                  <HoldToConfirmButton
+                  <ConfirmDeleteButton
                     iconOnly
-                    title="Hold to delete draft from LM-Studio"
-                    label="Hold to delete draft"
-                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    itemTitle={activeDraft.title}
+                    itemType="LM-Studio draft"
+                    title="Delete current draft"
                     onConfirm={handleDeleteCurrentDraft}
-                    className="rounded-md border border-borderc bg-surface p-1 text-muted hover:border-accent hover:text-accent"
+                    className="rounded-md border border-borderc bg-surface p-1 text-muted hover:border-accent hover:text-accent inline-flex items-center"
                   />
                 </>
               )}
@@ -983,13 +1431,13 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
                     >
                       <span className="truncate font-mono text-[11px]">{f.name}</span>
                       {!readOnly && activeDraft.files.length > 1 && (
-                        <HoldToConfirmButton
+                        <ConfirmDeleteButton
                           iconOnly
-                          title="Hold to delete file"
-                          label="Hold to delete file"
-                          icon={<Trash2 className="h-3 w-3" />}
+                          itemTitle={f.name}
+                          itemType="companion file"
+                          title="Delete file"
                           onConfirm={() => handleDeleteFile(f.id)}
-                          className="text-muted hover:text-accent p-0.5 rounded"
+                          className="text-muted hover:text-accent p-0.5 rounded inline-flex items-center"
                         />
                       )}
                     </div>
@@ -1223,7 +1671,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
               sidebarOpen ? 'lg:col-span-5' : 'lg:col-span-6'
             } flex flex-col mclm-a4-desk min-h-0`}
           >
-            <div className="mclm-liquid-glass flex flex-wrap items-center justify-between gap-2 border-b px-2.5 py-1.5">
+            <div className="mclm-liquid-glass relative z-20 flex flex-wrap items-center justify-between gap-2 border-b px-2.5 py-1.5">
               <div className="flex items-center gap-1.5">
                 <div className="inline-flex items-center rounded-md border border-borderc bg-surface-alt p-0.5 text-[10px] font-semibold">
                   {isMarkdownLock && (
@@ -1295,45 +1743,43 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
               </div>
 
               <div className="flex items-center gap-1">
-                <ProgressActionButton
-                  onAction={() =>
-                    downloadPdfFromText(
-                      compiled.title,
-                      localContent,
-                      `${(activeFile?.name || 'document').replace(/\.(tex|md|bib)$/i, '')}.pdf`
-                    )
-                  }
-                  idleIcon={<Download className="h-3 w-3" />}
-                  idleLabel="PDF"
-                  loadingLabel="..."
-                  successLabel="PDF"
-                  className="inline-flex items-center gap-1 rounded border border-borderc bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink hover:border-primary"
+                <DownloadMenuButton
+                  magnetic
+                  origin="top right"
+                  buttonLabel="Download"
+                  options={(() => {
+                    const base = (activeFile?.name || 'document').replace(/\.(tex|md|bib)$/i, '');
+                    return [
+                      {
+                        id: 'pdf',
+                        label: 'A4 PDF Document',
+                        ext: '.pdf',
+                        description: 'Respects manual page breaks',
+                        onDownload: () =>
+                          downloadPdfFromText(compiled.title, localContent, `${base}.pdf`),
+                      },
+                      {
+                        id: 'docx',
+                        label: 'Word Document',
+                        ext: '.docx',
+                        description: 'Editable DOCX manuscript',
+                        onDownload: () =>
+                          downloadDocxFromText(compiled.title, localContent, `${base}.docx`),
+                      },
+                      {
+                        id: 'src',
+                        label: isMarkdownLock ? 'Markdown Source' : 'LaTeX Source',
+                        ext: isMarkdownLock ? '.md' : '.tex',
+                        description: 'Raw editable file',
+                        onDownload: () =>
+                          isMarkdownLock
+                            ? downloadMarkdown(localContent, activeFile?.name || 'document.md')
+                            : downloadLatex(localContent, activeFile?.name || 'main.tex'),
+                      },
+                    ];
+                  })()}
+                  className="inline-flex items-center gap-1.5 rounded border border-borderc bg-surface px-2.5 py-0.5 text-[10px] font-semibold text-ink hover:border-primary hover:text-primary"
                 />
-                <ProgressActionButton
-                  onAction={() =>
-                    downloadDocxFromText(
-                      compiled.title,
-                      localContent,
-                      `${(activeFile?.name || 'document').replace(/\.(tex|md|bib)$/i, '')}.docx`
-                    )
-                  }
-                  idleIcon={<FileText className="h-3 w-3" />}
-                  idleLabel="DOCX"
-                  loadingLabel="..."
-                  successLabel="DOCX"
-                  className="inline-flex items-center gap-1 rounded border border-borderc bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink hover:border-primary"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    isMarkdownLock
-                      ? downloadMarkdown(localContent, activeFile?.name || 'document.md')
-                      : downloadLatex(localContent, activeFile?.name || 'main.tex')
-                  }
-                  className="rounded border border-borderc bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink hover:border-primary"
-                >
-                  {isMarkdownLock ? '.md' : '.tex'}
-                </button>
               </div>
             </div>
 
@@ -1367,6 +1813,8 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
               )}
             </div>
           </section>
+        </div>
+      )}
         </div>
       )}
 

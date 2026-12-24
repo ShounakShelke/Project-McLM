@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Check,
   Code2,
-  Download,
   ExternalLink as ExternalLinkIcon,
   FileText,
   FolderGit2,
@@ -26,6 +25,8 @@ import type {
 import { formatDateTime, normalizeExternalUrl, uid } from '../utils/helpers';
 import { BenchmarkDashboard } from './BenchmarkDashboard';
 import { MarkdownLite } from './MarkdownLite';
+import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
+import { MagneticButton } from './ui/MotionPrimitives';
 
 interface PaperDetailViewProps {
   paper: Paper;
@@ -59,7 +60,6 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [editingRedirectUrls, setEditingRedirectUrls] = useState(false);
   const [notesMode, setNotesMode] = useState<'preview' | 'edit'>('preview');
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const dirtyRef = useRef(false);
   const latestDraftRef = useRef<Paper>(paper);
@@ -71,7 +71,6 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
     dirtyRef.current = false;
     latestDraftRef.current = paper;
     setDraft(paper);
-    setConfirmDelete(false);
     setSaveState('idle');
     setSaveError(null);
   }, [paper.id]);
@@ -257,6 +256,21 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportBenchmarkJson = () => {
+    const slug = (draft.code || draft.id || 'paper').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const blob = new Blob([JSON.stringify(draft.benchmark, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}-benchmark.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5">
       {/* Top Action Bar */}
@@ -274,18 +288,31 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
           <span className="font-mono text-[11px] text-muted">
             Updated {formatDateTime(draft.updatedAt)}
           </span>
-          <button
-            type="button"
-            onClick={handleExportPaperOrchestra}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary"
-            title="Download Markdown + benchmark JSON bundle for PaperOrchestra"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export PaperOrchestra
-          </button>
+          <DownloadMenuButton
+            magnetic
+            origin="top right"
+            buttonLabel="Download"
+            options={[
+              {
+                id: 'md',
+                label: 'PaperOrchestra Bundle',
+                ext: '.md',
+                description: 'Notes + benchmark JSON for writing',
+                onDownload: handleExportPaperOrchestra,
+              },
+              {
+                id: 'json',
+                label: 'Benchmark Data',
+                ext: '.json',
+                description: 'Raw experiment runs & metrics',
+                onDownload: handleExportBenchmarkJson,
+              },
+            ]}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+          />
           {!readOnly && (
             <>
-              <button
+              <MagneticButton
                 type="button"
                 onClick={() => void flushSave()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
@@ -302,34 +329,15 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
                   : saveState === 'saved'
                     ? 'Synced to Supabase'
                     : 'Save Changes'}
-              </button>
-              {!confirmDelete ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-accent hover:text-accent"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
-              ) : (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void onDeletePaper(paper.id)}
-                    className="rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-white"
-                  >
-                    Confirm Delete
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="rounded-lg border border-borderc px-2.5 py-1.5 text-xs text-ink"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
+              </MagneticButton>
+              <ConfirmDeleteButton
+                itemTitle={draft.title || draft.code || 'this paper'}
+                itemType="paper"
+                label="Delete"
+                title="Delete paper"
+                onConfirm={() => onDeletePaper(paper.id)}
+                className="inline-flex items-center gap-1 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs font-medium text-muted hover:border-accent hover:text-accent"
+              />
             </>
           )}
         </div>

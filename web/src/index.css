@@ -48,10 +48,35 @@ html.dark {
   --accent-soft: rgba(167, 139, 250, 0.14);
 }
 
+html.eink {
+  /* Dark E-Ink Paper-Like Mode — Matte Charcoal & Warm Parchment Ink */
+  --bg-canvas: #141413;
+  --bg-surface: #1C1C1A;
+  --bg-surface-alt: #242320;
+  --border-color: #34332E;
+  --color-primary: #D9D4C8;
+  --color-accent: #C7926A;
+  --color-positive: #8FB39B;
+  --text-primary: #EBE6DC;
+  --text-muted: #A39E93;
+  --grid-line: rgba(235, 230, 220, 0.042);
+  --primary-soft: rgba(217, 212, 200, 0.11);
+  --accent-soft: rgba(199, 146, 106, 0.13);
+}
+
 @layer base {
   html {
+    font-size: 110%;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html.eink body {
+    background-image:
+      radial-gradient(rgba(235, 230, 220, 0.04) 1px, transparent 1px),
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 6px 6px, 26px 26px, 26px 26px;
   }
 
   body {
@@ -97,6 +122,12 @@ html.dark {
 }
 html.dark .mclm-liquid-glass {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+html.eink .mclm-liquid-glass {
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  backdrop-filter: blur(10px) saturate(95%);
+  -webkit-backdrop-filter: blur(10px) saturate(95%);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36);
 }
 
 .mclm-input {

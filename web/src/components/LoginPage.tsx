@@ -5,15 +5,15 @@ import {
   EyeOff,
   Heart,
   Lock,
-  Moon,
   ShieldCheck,
-  Sun,
   User,
 } from 'lucide-react';
 import { supabase } from '../storage/supabaseClient';
 import type { SessionRole, ThemeMode } from '../types';
 import { InstallAppButton } from './InstallAppButton';
 import { McLMLogo } from './McLMLogo';
+import { ThemeCycleButton } from './ui/ActionDialogs';
+import { MagneticButton, ToggleSquashButton } from './ui/MotionPrimitives';
 
 interface LoginPageProps {
   theme: ThemeMode;
@@ -82,29 +82,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <div className="min-h-screen flex flex-col justify-between px-4 py-6 sm:px-6">
       {/* Top Bar */}
-      <div className="mx-auto flex w-full max-w-4xl items-center justify-between">
-        <div className="inline-flex items-center gap-2 rounded-full border border-borderc bg-surface/90 px-3 py-1 font-mono text-[11px] font-medium text-muted shadow-xs">
+      <div className="mx-auto flex w-full max-w-none items-center justify-between px-1 sm:px-2">
+        <div className="mclm-liquid-glass inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold text-muted">
           Project McLM · v2.1
         </div>
         <div className="flex items-center gap-2">
           <InstallAppButton />
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface/90 px-3 py-1.5 text-xs font-medium text-ink transition hover:border-primary hover:text-primary"
-          >
-          {theme === 'light' ? (
-            <>
-              <Moon className="h-3.5 w-3.5 text-primary" />
-              <span>General Light</span>
-            </>
-          ) : (
-            <>
-              <Sun className="h-3.5 w-3.5 text-primary" />
-              <span>Studio Dark</span>
-            </>
-          )}
-          </button>
+          <ThemeCycleButton
+            theme={theme}
+            onToggle={onToggleTheme}
+            className="h-9 px-3 text-xs"
+          />
         </div>
       </div>
 
@@ -124,8 +112,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {/* Two Profile Cards (PC-style 2 profiles, no Add User option) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <button
-              type="button"
+            <ToggleSquashButton
               onClick={() => {
                 setSelectedProfile('shounak');
                 setError(null);
@@ -149,13 +136,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Full read &amp; write access to Supabase Tracks, Papers, Benchmarks, Survey Collections, LM-Studio, Library &amp; Backups.
+                  Full read &amp; write access to Supabase Tracks, Papers, Benchmarks, Survey Collections, LM-Studio, Library &amp; The Skrewer.
                 </p>
               </div>
-            </button>
+            </ToggleSquashButton>
 
-            <button
-              type="button"
+            <ToggleSquashButton
               onClick={() => {
                 setSelectedProfile('guest');
                 setError(null);
@@ -182,7 +168,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   Browse live synced research tracks, papers, benchmark charts, survey collections, LM-Studio, and library documents in view-only mode.
                 </p>
               </div>
-            </button>
+            </ToggleSquashButton>
           </div>
 
           {/* Active Profile Action Panel */}
@@ -239,14 +225,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               )}
 
               <div className="flex justify-end">
-                <button
+                <MagneticButton
                   type="submit"
                   disabled={busy}
                   className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90 disabled:opacity-50"
                 >
                   <span>{busy ? 'Signing In...' : 'Sign In as Shounak Shelke'}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                </MagneticButton>
               </div>
             </form>
           ) : (
@@ -259,7 +245,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   No password required. Reads live Supabase records; editing, deleting, importing, and recording are blocked by RLS.
                 </p>
               </div>
-              <button
+              <MagneticButton
                 type="button"
                 disabled={busy}
                 onClick={handleGuestEnter}
@@ -267,7 +253,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               >
                 <span>{busy ? 'Entering...' : 'Login as Guest'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              </MagneticButton>
             </div>
           )}
         </div>

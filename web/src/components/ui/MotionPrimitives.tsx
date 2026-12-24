@@ -463,7 +463,7 @@ export const ExpandableSearchInput: React.FC<ExpandableSearchInputProps> = ({
 
   return (
     <motion.div
-      animate={{ width: expanded ? 288 : 176 }}
+      animate={{ width: expanded ? 320 : 220 }}
       transition={{ type: 'spring', stiffness: 360, damping: 30 }}
       className={`relative max-w-full ${className}`}
     >
