@@ -91,7 +91,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <ThemeCycleButton
             theme={theme}
             onToggle={onToggleTheme}
-            className="h-9 px-3 text-xs"
+            showLabel={false}
+            className="h-9 w-9"
           />
         </div>
       </div>

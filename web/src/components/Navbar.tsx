@@ -1,13 +1,13 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
-  Database,
   FileCode2,
   FlaskConical,
   Heart,
   Library,
   LogOut,
   RefreshCw,
+  Settings,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -155,19 +155,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <MagneticButton
                 type="button"
                 onClick={onOpenBackup}
-                title="The Skrewer — Backups, Details & GitHub"
-                aria-label="The Skrewer"
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-borderc bg-surface px-2.5 lg:px-3.5 text-xs font-semibold text-ink transition hover:border-primary hover:text-primary"
+                title="Settings — The Skrewer"
+                aria-label="Settings"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-borderc bg-surface text-ink transition hover:border-primary hover:text-primary"
               >
-                <Database className="h-4 w-4 text-primary" />
-                <span className="hidden lg:inline">The Skrewer</span>
+                <Settings className="h-4 w-4 text-primary" />
               </MagneticButton>
             )}
 
             <ThemeCycleButton
               theme={theme}
               onToggle={onToggleTheme}
-              className="h-10 w-10 sm:w-auto sm:px-3.5 text-xs"
+              showLabel={false}
+              className="h-10 w-10"
             />
 
             <ToggleSquashButton
