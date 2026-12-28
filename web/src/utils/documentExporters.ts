@@ -220,7 +220,7 @@ export function downloadStandaloneHtmlReport(
 <body>
 <div class="wrap">
   <h1>${title}</h1>
-  <div class="meta">Project McLM v2.1 · Standalone S1 Report · Shounak Shelke</div>
+  <div class="meta">Project McLM v3.0 · Obsidian Ink · Standalone S1 Report · Shounak Shelke</div>
   ${renderedBodyHtml}
 </div>
 </body>

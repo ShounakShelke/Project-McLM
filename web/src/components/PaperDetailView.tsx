@@ -19,7 +19,6 @@ import type {
   ExternalLink,
   Paper,
   PaperStatus,
-  ThemeMode,
   Track,
 } from '../types';
 import { formatDateTime, normalizeExternalUrl, uid } from '../utils/helpers';
@@ -27,11 +26,11 @@ import { BenchmarkDashboard } from './BenchmarkDashboard';
 import { MarkdownLite } from './MarkdownLite';
 import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
 import { MagneticButton } from './ui/MotionPrimitives';
+import { TapPillGlide, TracingBeamSteps } from './ui/ObsidianPrimitives';
 
 interface PaperDetailViewProps {
   paper: Paper;
   tracks: Track[];
-  theme: ThemeMode;
   readOnly?: boolean;
   onBack: () => void;
   onSavePaper: (next: Paper) => Promise<Paper | void>;
@@ -49,7 +48,6 @@ const PAPER_STATUSES: PaperStatus[] = [
 export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
   paper,
   tracks,
-  theme,
   readOnly = false,
   onBack,
   onSavePaper,
@@ -320,8 +318,9 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             <>
               <MagneticButton
                 type="button"
+                shimmer
                 onClick={() => void flushSave()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
+                className="ink-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition"
               >
                 {saveState === 'saving' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -361,6 +360,24 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Ref #6 — ui.aceternity.com Tracing Beam Paper Lifecycle Pipeline */}
+      <section className="mclm-card px-4 py-3">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+            Paper Pipeline · Tracing Beam
+          </span>
+          <span className="font-mono text-[10px] text-ink-accent">
+            {draft.status}
+          </span>
+        </div>
+        <TracingBeamSteps
+          steps={PAPER_STATUSES}
+          activeStep={draft.status}
+          disabled={readOnly}
+          onSelectStep={(step) => updateDraft({ ...draft, status: step as PaperStatus })}
+        />
+      </section>
 
       {/* Metadata & External Redirects Card */}
       <section className="mclm-card p-5 space-y-5">
@@ -516,7 +533,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
                   href={normalizeExternalUrl(rawUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white dark:hover:text-slate-950"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-ink-void"
                 >
                   {btn.icon}
                   <span>{btn.label}</span>
@@ -636,33 +653,19 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
             </h3>
           </div>
           {!readOnly && (
-            <div className="flex rounded-lg border border-borderc bg-surface-alt p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={async () => {
-                  if (dirtyRef.current) await flushSave();
-                  setNotesMode('preview');
-                }}
-                className={`rounded-md px-2.5 py-1 font-medium ${
-                  notesMode === 'preview'
-                    ? 'bg-primary text-white dark:text-slate-950'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                Preview
-              </button>
-              <button
-                type="button"
-                onClick={() => setNotesMode('edit')}
-                className={`rounded-md px-2.5 py-1 font-medium ${
-                  notesMode === 'edit'
-                    ? 'bg-primary text-white dark:text-slate-950'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                Edit Markdown
-              </button>
-            </div>
+            <TapPillGlide<'preview' | 'edit'>
+              layoutId="paper-notes-mode-pill"
+              ariaLabel="Notes view mode"
+              value={notesMode}
+              onChange={async (next) => {
+                if (next === 'preview' && dirtyRef.current) await flushSave();
+                setNotesMode(next);
+              }}
+              tabs={[
+                { value: 'preview', label: 'Preview' },
+                { value: 'edit', label: 'Edit Markdown' },
+              ]}
+            />
           )}
         </div>
 
@@ -711,7 +714,6 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       <BenchmarkDashboard
         paperId={draft.id}
         benchmark={draft.benchmark || { paper_id: draft.id, dataset: '', seeds: [], runs: [] }}
-        theme={theme}
         readOnly={readOnly}
         onUpdateBenchmark={handleBenchmarkUpdate}
       />

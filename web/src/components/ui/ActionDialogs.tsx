@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -6,103 +6,19 @@ import {
   ArrowLeft,
   Check,
   Download,
-  Moon,
-  Snowflake,
-  Sun,
   Trash2,
   X,
 } from 'lucide-react';
-import type { ThemeMode } from '../../types';
 import {
   HoldToConfirmButton,
   MagneticButton,
   OriginAwarePopover,
+  SPRING_SNAPPY,
   ToggleSquashButton,
 } from './MotionPrimitives';
 
 /**
- * 1. Three-State Animated Theme Cycle Button:
- *    Light (Sun) -> Dark (Moon) -> Dark E-Ink Paper (Snowflake winter icon)
- */
-interface ThemeCycleButtonProps {
-  theme: ThemeMode;
-  onToggle: () => void;
-  showLabel?: boolean;
-  className?: string;
-}
-
-export const ThemeCycleButton: React.FC<ThemeCycleButtonProps> = ({
-  theme,
-  onToggle,
-  showLabel = true,
-  className = '',
-}) => {
-  const nextLabel =
-    theme === 'light'
-      ? 'Switch to Studio Dark Theme'
-      : theme === 'dark'
-        ? 'Switch to Dark E-Ink Paper Mode'
-        : 'Switch to General Light Theme';
-
-  return (
-    <ToggleSquashButton
-      onClick={onToggle}
-      title={nextLabel}
-      aria-label={`Theme: ${theme}. ${nextLabel}`}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl border border-borderc bg-surface text-ink transition hover:border-primary hover:text-primary ${className}`}
-    >
-      <AnimatePresence mode="wait" initial={false}>
-        {theme === 'light' ? (
-          <motion.span
-            key="theme-sun"
-            initial={{ rotate: -65, scale: 0.65, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={{ rotate: 65, scale: 0.65, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-            className="inline-flex items-center gap-1.5"
-          >
-            <Sun className="h-4 w-4 text-primary" />
-            {showLabel && <span className="hidden md:inline font-semibold">Light</span>}
-          </motion.span>
-        ) : theme === 'dark' ? (
-          <motion.span
-            key="theme-moon"
-            initial={{ rotate: 45, scale: 0.65, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={{ rotate: -45, scale: 0.65, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-            className="inline-flex items-center gap-1.5"
-          >
-            <Moon className="h-4 w-4 text-primary" />
-            {showLabel && <span className="hidden md:inline font-semibold">Dark</span>}
-          </motion.span>
-        ) : (
-          <motion.span
-            key="theme-eink"
-            initial={{ rotate: -120, scale: 0.55, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={{ rotate: 120, scale: 0.55, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 20 }}
-            className="inline-flex items-center gap-1.5"
-          >
-            <motion.span
-              animate={{ rotate: [0, 360] }}
-              transition={{ duration: 16, repeat: Infinity, ease: 'linear' }}
-              className="inline-flex"
-            >
-              <Snowflake className="h-4 w-4 text-primary" />
-            </motion.span>
-            {showLabel && <span className="hidden md:inline font-semibold">E-Ink</span>}
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </ToggleSquashButton>
-  );
-};
-
-/**
- * 2. Confirm Delete Button + Popup Modal with Hold-to-Confirm
- *    Click button -> Popup modal asks confirmation -> Hold 750ms to confirm delete.
+ * 1. Confirm Delete Button + Obsidian Ink Liquid Glass Popup Modal with Hold-to-Confirm (800ms)
  */
 interface ConfirmDeleteButtonProps {
   itemTitle: string;
@@ -164,34 +80,34 @@ export const ConfirmDeleteButton: React.FC<ConfirmDeleteButtonProps> = ({
                   e.stopPropagation();
                   setOpen(false);
                 }}
-                className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+                className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Confirm delete ${itemType}`}
               >
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.94, y: 10 }}
+                  initial={{ opacity: 0, scale: 0.93, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: 6 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                  transition={SPRING_SNAPPY}
                   onClick={(e) => e.stopPropagation()}
-                  className="mclm-card w-full max-w-md p-5 space-y-4 shadow-2xl"
+                  className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl p-5 space-y-4 shadow-[0_32px_90px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/40 bg-accent/10 text-accent">
-                        <AlertTriangle className="h-4.5 w-4.5" />
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ink-danger/40 bg-ink-danger/12 text-ink-danger">
+                        <AlertTriangle className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="font-heading text-base font-bold text-ink">
+                        <h3 className="font-heading text-base font-bold text-ink-primary">
                           Delete {itemType}?
                         </h3>
-                        <p className="mt-0.5 text-xs text-muted break-words">
+                        <p className="mt-1 text-xs leading-relaxed text-ink-secondary break-words">
                           {description || (
                             <>
                               You are about to permanently remove{' '}
-                              <span className="font-semibold text-ink">“{itemTitle}”</span>. Press
-                              and hold to confirm.
+                              <span className="font-semibold text-ink-primary">“{itemTitle}”</span>.
+                              Press and hold for <code className="font-mono text-ink-primary">800ms</code> to confirm.
                             </>
                           )}
                         </p>
@@ -200,29 +116,31 @@ export const ConfirmDeleteButton: React.FC<ConfirmDeleteButtonProps> = ({
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
-                      className="rounded-lg p-1 text-muted hover:bg-surface-alt hover:text-ink"
+                      aria-label="Close modal"
+                      className="rounded-lg p-1.5 text-ink-secondary hover:bg-white/[0.06] hover:text-ink-primary"
                     >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-borderc">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.06]">
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
-                      className="rounded-lg border border-borderc bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-primary"
+                      className="rounded-xl border border-white/[0.09] bg-ink-elevated px-3.5 py-2 text-xs font-semibold text-ink-primary hover:border-white/20"
                     >
                       Cancel
                     </button>
                     <HoldToConfirmButton
+                      holdMs={800}
                       label="Hold to Delete"
-                      title="Press and hold for 0.75s to delete"
+                      title="Press and hold for 800ms to delete"
                       icon={<Trash2 className="h-3.5 w-3.5" />}
                       onConfirm={async () => {
                         setOpen(false);
                         await onConfirm();
                       }}
-                      className="rounded-lg border border-accent/60 bg-accent/15 px-4 py-2 text-xs font-bold text-accent hover:bg-accent/25"
+                      className="rounded-xl border border-ink-danger/50 bg-ink-danger/15 px-4 py-2 text-xs font-bold text-ink-danger hover:bg-ink-danger/22"
                     />
                   </div>
                 </motion.div>
@@ -236,7 +154,7 @@ export const ConfirmDeleteButton: React.FC<ConfirmDeleteButtonProps> = ({
 };
 
 /**
- * 3. Single Unified Download Button -> Origin-Aware File-Type Menu -> Hold-to-Confirm
+ * 2. Single Unified Download Button -> Origin-Aware File-Type Menu -> Hold-to-Confirm (800ms)
  */
 export interface DownloadOption {
   id: string;
@@ -263,6 +181,7 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
   disabled = false,
   magnetic = false,
 }) => {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [doneLabel, setDoneLabel] = useState<string | null>(null);
@@ -278,8 +197,8 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
     <>
       {doneLabel ? (
         <>
-          <Check className="h-3.5 w-3.5 text-positive" />
-          <span>{doneLabel}</span>
+          <Check className="h-3.5 w-3.5 text-ink-success" />
+          <span className="text-ink-success">{doneLabel}</span>
         </>
       ) : (
         <>
@@ -293,21 +212,28 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
   return (
     <div className="relative inline-block">
       {magnetic ? (
-        <MagneticButton
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            if (open) closeMenu();
-            else setOpen(true);
-          }}
-          className={className}
-        >
-          {triggerBtn}
-        </MagneticButton>
+        <span ref={triggerRef as React.RefObject<HTMLSpanElement>} className="inline-block">
+          <MagneticButton
+            type="button"
+            disabled={disabled}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            onClick={() => {
+              if (open) closeMenu();
+              else setOpen(true);
+            }}
+            className={className}
+          >
+            {triggerBtn}
+          </MagneticButton>
+        </span>
       ) : (
         <ToggleSquashButton
+          ref={triggerRef as React.RefObject<HTMLButtonElement>}
           type="button"
           disabled={disabled}
+          aria-expanded={open}
+          aria-haspopup="menu"
           onClick={() => {
             if (open) closeMenu();
             else setOpen(true);
@@ -322,11 +248,12 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
         open={open}
         onClose={closeMenu}
         origin={origin}
+        triggerRef={triggerRef}
         className={`absolute ${
           origin.includes('right') ? 'right-0' : 'left-0'
         } ${
           origin.includes('top') ? 'top-full mt-2' : 'bottom-full mb-2'
-        } z-[80] w-64 rounded-xl border border-borderc bg-surface p-2 shadow-2xl`}
+        } w-64 rounded-2xl border border-white/10 p-2 shadow-[0_24px_60px_rgba(0,0,0,0.65)]`}
       >
         <AnimatePresence mode="wait" initial={false}>
           {!selected ? (
@@ -338,14 +265,15 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
               transition={{ duration: 0.14 }}
               className="space-y-1"
             >
-              <div className="px-2 py-1 flex items-center justify-between border-b border-borderc mb-1">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+              <div className="px-2 py-1 flex items-center justify-between border-b border-white/[0.06] mb-1">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                   Choose file type
                 </span>
                 <button
                   type="button"
                   onClick={closeMenu}
-                  className="text-muted hover:text-ink"
+                  aria-label="Close download menu"
+                  className="text-ink-secondary hover:text-ink-primary"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -354,16 +282,17 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  role="menuitem"
                   onClick={() => setSelectedId(opt.id)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-surface-alt"
+                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.06]"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-ink">{opt.label}</div>
+                    <div className="text-xs font-semibold text-ink-primary">{opt.label}</div>
                     {opt.description && (
-                      <div className="text-[10px] text-muted truncate">{opt.description}</div>
+                      <div className="text-[10px] text-ink-secondary truncate">{opt.description}</div>
                     )}
                   </div>
-                  <span className="shrink-0 rounded-md border border-borderc bg-surface-alt px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                  <span className="shrink-0 rounded-md border border-ink-accent/35 bg-ink-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-accent">
                     {opt.ext}
                   </span>
                 </button>
@@ -382,21 +311,21 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedId(null)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-ink"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-secondary hover:text-ink-primary"
                 >
                   <ArrowLeft className="h-3 w-3" /> Back
                 </button>
-                <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                <span className="rounded border border-ink-accent/40 bg-ink-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-accent">
                   {selected.ext}
                 </span>
               </div>
-              <div className="text-xs text-muted leading-snug">
-                Ready to download <strong className="text-ink">{selected.label}</strong>. Press and
-                hold below to confirm.
+              <div className="text-xs text-ink-secondary leading-snug">
+                Ready to download <strong className="text-ink-primary">{selected.label}</strong>. Press and hold below.
               </div>
               <HoldToConfirmButton
+                holdMs={800}
                 label={`Hold to Download ${selected.ext}`}
-                title="Press and hold to start download"
+                title="Press and hold for 800ms to start download"
                 icon={<Download className="h-3.5 w-3.5" />}
                 onConfirm={async () => {
                   const ext = selected.ext;
@@ -405,7 +334,7 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
                   setDoneLabel(`Saved ${ext}`);
                   window.setTimeout(() => setDoneLabel(null), 1800);
                 }}
-                className="w-full rounded-lg border border-primary/50 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20"
+                className="w-full rounded-xl border border-ink-accent/50 bg-ink-accent/15 px-3 py-2 text-xs font-bold text-ink-accent hover:bg-ink-accent/22"
               />
             </motion.div>
           )}

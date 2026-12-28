@@ -2,6 +2,8 @@
 web/node_modules/
 web/dist/
 web/.vercel/
+web/test-results/
+web/playwright-report/
 
 # Python / Track 1
 track1-colab/.venv/

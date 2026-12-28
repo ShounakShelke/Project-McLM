@@ -21,7 +21,7 @@ export class ErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <div className="mx-auto my-12 max-w-xl rounded-xl border border-red-400/50 bg-surface p-6 text-ink shadow-lg">
-          <h1 className="font-heading text-lg font-bold text-red-600 dark:text-red-400">
+          <h1 className="font-heading text-lg font-bold text-ink-danger">
             Project McLM Runtime Error
           </h1>
           <p className="mt-2 text-xs text-muted">
@@ -33,7 +33,7 @@ export class ErrorBoundary extends React.Component<
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white dark:text-slate-950"
+            className="ink-btn-primary mt-4 rounded-xl px-4 py-2 text-xs font-bold"
           >
             Reload App
           </button>

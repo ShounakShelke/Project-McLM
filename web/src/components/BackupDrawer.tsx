@@ -14,7 +14,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { ThemeMode, WorkspaceData } from '../types';
+import type { WorkspaceData } from '../types';
 import { formatDateTime } from '../utils/helpers';
 import {
   buildJsonBackup,
@@ -24,7 +24,8 @@ import {
   triggerFileDownload,
 } from '../storage/backup';
 import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
-import { MagneticButton } from './ui/MotionPrimitives';
+import { MagneticButton, SPRING_FLUID } from './ui/MotionPrimitives';
+import { LiveStatusDot } from './ui/ObsidianPrimitives';
 
 interface BackupDrawerProps {
   open: boolean;
@@ -32,7 +33,6 @@ interface BackupDrawerProps {
   data: WorkspaceData;
   libraryCount: number;
   draftCount: number;
-  theme: ThemeMode;
   lastSyncedAt: string | null;
   onRestoreData: (next: WorkspaceData) => Promise<void>;
   onResetSeed: () => Promise<void>;
@@ -47,7 +47,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
   data,
   libraryCount,
   draftCount,
-  theme,
   lastSyncedAt,
   onRestoreData,
   onResetSeed,
@@ -149,9 +148,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
     }
   };
 
-  const themeLabel =
-    theme === 'eink' ? 'Dark E-Ink Paper' : theme === 'dark' ? 'Studio Dark' : 'General Light';
-
   return (
     <AnimatePresence>
       {open && (
@@ -160,25 +156,27 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex justify-end bg-black/68 backdrop-blur-md"
         >
           <motion.div
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+            transition={SPRING_FLUID}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col border-l border-borderc bg-surface shadow-2xl"
+            className="mclm-liquid-glass flex h-full w-full max-w-md flex-col border-l border-white/10 shadow-[0_0_80px_rgba(0,0,0,0.85)]"
           >
-            <div className="mclm-liquid-glass flex items-center justify-between border-b px-5 py-4">
+            <div className="flex items-center justify-between border-b border-white/[0.06] bg-ink-base/70 px-5 py-4">
               <div className="flex items-center gap-2.5">
-                <Database className="h-5 w-5 text-primary" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-ink-accent/35 bg-ink-accent/12 text-ink-accent">
+                  <Database className="h-4.5 w-4.5" />
+                </div>
                 <div>
-                  <h2 className="font-heading text-base font-bold text-ink leading-tight">
+                  <h2 className="font-heading text-base font-bold text-ink-primary leading-tight">
                     The Skrewer
                   </h2>
-                  <p className="font-mono text-[10px] text-muted">
-                    Project McLM v2.1 · Control &amp; Backup Vault
+                  <p className="font-mono text-[10px] text-ink-secondary">
+                    Project McLM v3.0 · Obsidian Ink Vault
                   </p>
                 </div>
               </div>
@@ -186,34 +184,34 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close The Skrewer"
-                className="rounded-lg p-1.5 text-muted hover:bg-surface-alt hover:text-ink"
+                className="rounded-lg p-1.5 text-ink-secondary hover:bg-white/[0.06] hover:text-ink-primary"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
-              {/* Dedicated GitHub Repository Card */}
-              <div className="rounded-xl border border-primary/35 bg-primary/5 p-4 space-y-3">
+              {/* GitHub Repository Card */}
+              <div className="mclm-card border-ink-accent/30 bg-ink-accent/[0.05] p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white dark:text-slate-950">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink-accent text-ink-void">
                       <FolderGit2 className="h-4 w-4" />
                     </div>
                     <div>
-                      <h3 className="font-heading text-sm font-bold text-ink">
+                      <h3 className="font-heading text-sm font-bold text-ink-primary">
                         GitHub Repository
                       </h3>
-                      <p className="font-mono text-[10px] text-muted">
+                      <p className="font-mono text-[10px] text-ink-secondary">
                         ShounakShelke/Project-McLM
                       </p>
                     </div>
                   </div>
-                  <span className="rounded-full border border-positive/40 bg-positive/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-positive">
-                    v2.1
+                  <span className="inline-flex items-center gap-1 rounded-full border border-ink-success/40 bg-ink-success/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-success">
+                    <LiveStatusDot color="success" /> v3.0
                   </span>
                 </div>
-                <p className="text-xs text-muted leading-relaxed">
+                <p className="text-xs text-ink-secondary leading-relaxed">
                   Source code, GitHub Pages CI/CD deployment, Supabase SQL migrations, and
                   research notebooks.
                 </p>
@@ -226,7 +224,8 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                   >
                     <MagneticButton
                       type="button"
-                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
+                      shimmer
+                      className="ink-btn-primary w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
                     >
                       <FolderGit2 className="h-3.5 w-3.5" />
                       <span>Open GitHub</span>
@@ -237,7 +236,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     href={LIVE_SITE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-2 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-ink-elevated px-3 py-2 text-xs font-semibold text-ink-primary hover:border-ink-accent/50 hover:text-ink-accent"
                   >
                     <Globe className="h-3.5 w-3.5" />
                     <span>Live Portal</span>
@@ -246,64 +245,56 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
               </div>
 
               {/* Workspace Snapshot */}
-              <div className="rounded-xl border border-borderc bg-surface-alt p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted">
+              <div className="mclm-card bg-ink-base/75 p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   <span className="inline-flex items-center gap-1.5">
-                    <HardDrive className="h-3.5 w-3.5 text-primary" />
+                    <HardDrive className="h-3.5 w-3.5 text-ink-accent" />
                     Workspace Snapshot
                   </span>
-                  <span className="font-mono text-[10px] normal-case text-positive">
-                    Active Sync
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] normal-case text-ink-success">
+                    <LiveStatusDot color="success" /> Active Sync
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 font-mono text-xs">
-                  <div className="rounded-lg border border-borderc bg-surface p-2">
-                    <div className="text-muted text-[10px]">Tracks</div>
-                    <div className="text-base font-bold text-ink">{data.tracks.length}</div>
-                  </div>
-                  <div className="rounded-lg border border-borderc bg-surface p-2">
-                    <div className="text-muted text-[10px]">Papers</div>
-                    <div className="text-base font-bold text-ink">{data.papers.length}</div>
-                  </div>
-                  <div className="rounded-lg border border-borderc bg-surface p-2">
-                    <div className="text-muted text-[10px]">Surveys</div>
-                    <div className="text-base font-bold text-ink">{data.surveys.length}</div>
-                  </div>
-                  <div className="rounded-lg border border-borderc bg-surface p-2">
-                    <div className="text-muted text-[10px]">Library</div>
-                    <div className="text-base font-bold text-ink">{libraryCount}</div>
-                  </div>
-                  <div className="rounded-lg border border-borderc bg-surface p-2">
-                    <div className="text-muted text-[10px]">Drafts</div>
-                    <div className="text-base font-bold text-ink">{draftCount}</div>
-                  </div>
-                  <div className="rounded-lg border border-borderc bg-surface p-2">
-                    <div className="text-muted text-[10px]">Theme</div>
-                    <div className="text-[11px] font-bold text-ink truncate pt-0.5">
-                      {themeLabel.split(' ')[0]}
+                  {[
+                    { label: 'Tracks', value: data.tracks.length },
+                    { label: 'Papers', value: data.papers.length },
+                    { label: 'Surveys', value: data.surveys.length },
+                    { label: 'Library', value: libraryCount },
+                    { label: 'Drafts', value: draftCount },
+                    { label: 'Theme', value: 'Ink' },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl border border-white/[0.06] bg-ink-elevated/90 p-2.5"
+                    >
+                      <div className="text-ink-tertiary text-[10px]">{item.label}</div>
+                      <div className="text-base font-bold text-ink-primary tabular-nums">
+                        {item.value}
+                      </div>
                     </div>
-                  </div>
+                  ))}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderc font-mono text-[10px] text-muted">
-                  <span>Mode: {themeLabel}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] font-mono text-[10px] text-ink-tertiary">
+                  <span>Palette: Obsidian Ink</span>
                   <span>
                     {lastSyncedAt ? `Synced ${formatDateTime(lastSyncedAt)}` : 'Pending sync'}
                   </span>
                 </div>
               </div>
 
-              {/* Single Unified Backup Download + Import */}
-              <div className="rounded-xl border border-borderc p-4 space-y-3">
+              {/* Export & Restore Vault */}
+              <div className="mclm-card p-4 space-y-3">
                 <div className="flex items-center gap-2">
-                  <FileJson className="h-4 w-4 text-primary" />
-                  <h3 className="font-heading text-sm font-semibold text-ink">
+                  <FileJson className="h-4 w-4 text-ink-accent" />
+                  <h3 className="font-heading text-sm font-semibold text-ink-primary">
                     Export &amp; Restore Vault
                   </h3>
                 </div>
-                <p className="text-xs text-muted leading-relaxed">
-                  Download a portable snapshot in <code className="font-mono">.json</code> or{' '}
-                  <code className="font-mono">.sqlite</code> (via <code className="font-mono">sql.js</code>
-                  ), or import an existing backup.
+                <p className="text-xs text-ink-secondary leading-relaxed">
+                  Download a portable snapshot in <code className="font-mono text-ink-primary">.json</code> or{' '}
+                  <code className="font-mono text-ink-primary">.sqlite</code> (via{' '}
+                  <code className="font-mono text-ink-primary">sql.js</code>), or import an existing backup.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -328,14 +319,14 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                         onDownload: handleExportSqlite,
                       },
                     ]}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90 disabled:opacity-50"
+                    className="ink-btn-primary inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-50"
                   />
 
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => jsonInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-borderc bg-surface-alt px-3 py-2 text-xs font-semibold text-ink transition hover:border-primary disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-ink-base px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-ink-accent/50 disabled:opacity-50"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Import .json
@@ -344,7 +335,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => sqliteInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-borderc bg-surface-alt px-3 py-2 text-xs font-semibold text-ink transition hover:border-primary disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-ink-base px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-ink-accent/50 disabled:opacity-50"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Import .sqlite
@@ -367,14 +358,16 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 />
               </div>
 
-              {/* Architecture Info Card */}
-              <div className="rounded-xl border border-borderc bg-surface-alt/50 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  <span>Stack &amp; Capabilities</span>
+              {/* Stack Info Card */}
+              <div className="mclm-card bg-ink-base/60 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary">
+                  <Sparkles className="h-3.5 w-3.5 text-ink-accent" />
+                  <span>Stack &amp; v3.0 Obsidian Ink</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
                   {[
+                    'Obsidian Ink',
+                    '24 UI Patterns',
                     'React 19',
                     'TypeScript',
                     'Vite 6',
@@ -389,7 +382,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                   ].map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-md border border-borderc bg-surface px-2 py-0.5 text-muted"
+                      className="rounded-md border border-white/[0.08] bg-ink-elevated px-2 py-0.5 text-ink-secondary"
                     >
                       {tag}
                     </span>
@@ -399,37 +392,37 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
 
               {statusMsg && (
                 <div
-                  className={`flex items-start gap-2 rounded-lg border p-3 text-xs ${
+                  className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
                     statusMsg.kind === 'ok'
-                      ? 'border-positive/40 bg-positive/10 text-ink'
-                      : 'border-accent/40 bg-accent/10 text-ink'
+                      ? 'border-ink-success/40 bg-ink-success/10 text-ink-primary'
+                      : 'border-ink-danger/40 bg-ink-danger/10 text-ink-primary'
                   }`}
                 >
                   {statusMsg.kind === 'ok' ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-positive" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ink-success" />
                   ) : (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ink-danger" />
                   )}
                   <span>{statusMsg.text}</span>
                 </div>
               )}
 
-              {/* Reset to Starter Seed (Popup + Hold-to-Confirm) */}
-              <div className="rounded-xl border border-borderc p-4 space-y-2.5">
-                <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-muted">
+              {/* Danger Zone */}
+              <div className="mclm-card border-ink-danger/25 p-4 space-y-2.5">
+                <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-ink-danger">
                   Danger Zone · Starter Seed
                 </h3>
-                <p className="text-xs text-muted">
+                <p className="text-xs text-ink-secondary">
                   Replaces all Supabase tracks, papers, and surveys with the default starter seed.
                 </p>
                 <ConfirmDeleteButton
                   itemTitle="all live workspace records"
                   itemType="workspace & reset seed"
-                  description="This replaces all current Supabase records with the 3 starter tracks & papers. Export a backup from above first if needed. Hold to confirm."
+                  description="This replaces all current Supabase records with the 3 starter tracks & papers. Export a backup from above first if needed. Hold for 800ms to confirm."
                   label="Reset to Starter Seed"
                   title="Reset Workspace to Starter Seed"
                   onConfirm={handleReset}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-1.5 text-xs font-semibold text-muted hover:border-accent hover:text-accent"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-danger/40 bg-ink-danger/10 px-3 py-1.5 text-xs font-semibold text-ink-danger hover:bg-ink-danger/18"
                 />
                 <div className="hidden">
                   <RotateCcw />

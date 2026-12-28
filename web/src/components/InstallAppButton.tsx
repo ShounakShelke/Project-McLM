@@ -81,8 +81,8 @@ export const InstallAppButton: React.FC<InstallAppButtonProps> = ({ compact = fa
         aria-label="Install App"
         className={
           compact
-            ? 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/40 bg-primary/10 text-primary transition hover:bg-primary hover:text-white dark:hover:text-slate-950'
-            : 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white dark:hover:text-slate-950'
+            ? 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/40 bg-primary/10 text-primary transition hover:bg-primary hover:text-ink-void'
+            : 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-ink-void'
         }
       >
         <Download className="h-3.5 w-3.5" />
@@ -122,7 +122,7 @@ export const InstallAppButton: React.FC<InstallAppButtonProps> = ({ compact = fa
 
             <ol className="space-y-2 text-xs text-ink">
               <li className="flex items-center gap-2.5 rounded-lg border border-borderc bg-surface-alt/70 px-3 py-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white dark:text-slate-950">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-ink-void">
                   1
                 </span>
                 <span>
@@ -131,7 +131,7 @@ export const InstallAppButton: React.FC<InstallAppButtonProps> = ({ compact = fa
                 </span>
               </li>
               <li className="flex items-center gap-2.5 rounded-lg border border-borderc bg-surface-alt/70 px-3 py-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white dark:text-slate-950">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-ink-void">
                   2
                 </span>
                 <span>
@@ -139,7 +139,7 @@ export const InstallAppButton: React.FC<InstallAppButtonProps> = ({ compact = fa
                 </span>
               </li>
               <li className="flex items-center gap-2.5 rounded-lg border border-borderc bg-surface-alt/70 px-3 py-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white dark:text-slate-950">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-ink-void">
                   3
                 </span>
                 <span>
@@ -151,7 +151,7 @@ export const InstallAppButton: React.FC<InstallAppButtonProps> = ({ compact = fa
             <button
               type="button"
               onClick={() => setShowIosGuide(false)}
-              className="w-full rounded-lg bg-primary py-2 text-xs font-semibold text-white dark:text-slate-950"
+              className="w-full rounded-lg bg-primary py-2 text-xs font-semibold text-ink-void"
             >
               Got it
             </button>

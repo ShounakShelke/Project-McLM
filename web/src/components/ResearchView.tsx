@@ -9,8 +9,6 @@ import {
   Copy,
   Edit3,
   ExternalLink as ExternalLinkIcon,
-  Eye,
-  EyeOff,
   FileSpreadsheet,
   FlaskConical,
   FolderInput,
@@ -28,7 +26,6 @@ import type {
   ResearchSubTab,
   Survey,
   SurveyStatus,
-  ThemeMode,
   Track,
 } from '../types';
 import { triggerFileDownload } from '../storage/backup';
@@ -41,16 +38,21 @@ import {
   ExpandableSearchInput,
   MagneticButton,
   OriginAwarePopover,
+  ToggleSquash,
   ToggleSquashButton,
   VelocityTiltCard,
   useStaggerGrid,
 } from './ui/MotionPrimitives';
+import {
+  AnimatedCounter,
+  BentoCard,
+  TapPillGlide,
+} from './ui/ObsidianPrimitives';
 
 interface ResearchViewProps {
   tracks: Track[];
   papers: Paper[];
   surveys: Survey[];
-  theme: ThemeMode;
   readOnly?: boolean;
   selectedPaperId: string | null;
   onSelectPaper: (id: string | null) => void;
@@ -305,7 +307,6 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   tracks,
   papers,
   surveys,
-  theme,
   readOnly = false,
   selectedPaperId,
   onSelectPaper,
@@ -884,7 +885,6 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
       <PaperDetailView
         paper={activePaper}
         tracks={tracks}
-        theme={theme}
         readOnly={readOnly}
         onBack={() => onSelectPaper(null)}
         onSavePaper={onSavePaper}
@@ -898,47 +898,60 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Research Sub-Tabs with Tab Pill Glide */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-borderc pb-3">
-        <div className="inline-flex items-center rounded-xl border border-borderc bg-surface-alt p-1 gap-1">
-          <button
-            type="button"
-            onClick={() => setSubTab('tracks')}
-            className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              subTab === 'tracks' ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
-            }`}
-          >
-            {subTab === 'tracks' && (
-              <motion.span
-                layoutId="research-subtab-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                className="absolute inset-0 rounded-lg bg-primary shadow-sm"
-              />
-            )}
-            <FolderKanban className="relative z-10 h-3.5 w-3.5" />
-            <span className="relative z-10">Tracks &amp; Papers</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('surveys')}
-            className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              subTab === 'surveys' ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
-            }`}
-          >
-            {subTab === 'surveys' && (
-              <motion.span
-                layoutId="research-subtab-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                className="absolute inset-0 rounded-lg bg-primary shadow-sm"
-              />
-            )}
-            <BookMarked className="relative z-10 h-3.5 w-3.5" />
-            <span className="relative z-10">Survey Collections</span>
-            <span className="relative z-10 ml-1 rounded-full bg-black/15 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
-              {surveys.length}
-            </span>
-          </button>
-        </div>
+      {/* Ref #2 — awesmos.com Editorial Bento KPI Ribbon */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <BentoCard
+          label="Active Tracks"
+          value={<AnimatedCounter value={tracks.length} />}
+          hint={`${tracks.filter((t) => t.isActive).length} highlighted`}
+          accent="cobalt"
+          icon={<FolderKanban className="h-4 w-4" />}
+        />
+        <BentoCard
+          label="Tracked Papers"
+          value={<AnimatedCounter value={papers.length} />}
+          hint={`${papers.filter((p) => p.status === 'Submitted').length} submitted`}
+          accent="emerald"
+          icon={<FlaskConical className="h-4 w-4" />}
+        />
+        <BentoCard
+          label="Survey Collection"
+          value={<AnimatedCounter value={surveys.length} />}
+          hint={`${surveys.filter((s) => s.status === 'Summarized').length} summarized`}
+          accent="amber"
+          icon={<BookMarked className="h-4 w-4" />}
+        />
+        <BentoCard
+          label="Benchmark Runs"
+          value={<AnimatedCounter value={papers.reduce((acc, p) => acc + (p.benchmark?.runs?.length || 0), 0)} />}
+          hint="Across all papers"
+          accent="rose"
+          icon={<Sparkles className="h-4 w-4" />}
+        />
+      </div>
+
+      {/* Research Sub-Tabs with Tap Pill Glide */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
+        <TapPillGlide<ResearchSubTab>
+          layoutId="research-subtab-pill"
+          ariaLabel="Research section"
+          value={subTab}
+          onChange={setSubTab}
+          tabs={[
+            {
+              value: 'tracks',
+              label: 'Tracks & Papers',
+              icon: <FolderKanban className="h-3.5 w-3.5" />,
+              count: papers.length,
+            },
+            {
+              value: 'surveys',
+              label: 'Survey Collections',
+              icon: <BookMarked className="h-3.5 w-3.5" />,
+              count: surveys.length,
+            },
+          ]}
+        />
 
         {!readOnly && (
           <div className="flex flex-wrap items-center gap-2">
@@ -947,14 +960,15 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openTrackModal()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-ink-elevated px-3 py-1.5 text-xs font-semibold text-ink-primary hover:border-ink-accent/60 hover:text-ink-accent"
                 >
                   <Plus className="h-3.5 w-3.5" /> New Track
                 </button>
                 <MagneticButton
                   type="button"
+                  shimmer
                   onClick={() => openCreatePaperModal(selectedTrackId)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
+                  className="ink-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
                 >
                   <Plus className="h-3.5 w-3.5" /> New Paper
                 </MagneticButton>
@@ -962,8 +976,9 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
             ) : (
               <MagneticButton
                 type="button"
+                shimmer
                 onClick={() => openSurveyModal()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 hover:opacity-90"
+                className="ink-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
               >
                 <Plus className="h-3.5 w-3.5" /> Add to Collections
               </MagneticButton>
@@ -992,23 +1007,11 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                 >
                   Show All ({papers.length})
                 </button>
-                <ToggleSquashButton
-                  onClick={toggleTracksVisible}
-                  aria-expanded={tracksVisible}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-borderc bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
-                >
-                  {tracksVisible ? (
-                    <>
-                      <EyeOff className="h-3.5 w-3.5 text-muted" />
-                      <span>Hide Tracks</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-3.5 w-3.5 text-primary" />
-                      <span>Show Tracks</span>
-                    </>
-                  )}
-                </ToggleSquashButton>
+                <ToggleSquash
+                  checked={tracksVisible}
+                  onChange={toggleTracksVisible}
+                  label={tracksVisible ? 'Tracks Visible' : 'Tracks Hidden'}
+                />
                 {!tracksVisible && selectedTrackId !== 'all' && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                     Filtered: {trackMap.get(selectedTrackId)?.name || 'Selected Track'}
@@ -1395,7 +1398,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openCreatePaperModal(selectedTrackId)}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-ink-void"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add Paper
                   </button>
@@ -1443,7 +1446,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                                 }}
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${
                                   isChecked
-                                    ? 'border-primary bg-primary text-white dark:text-slate-950'
+                                    ? 'border-primary bg-primary text-ink-void'
                                     : 'border-borderc bg-surface hover:border-primary'
                                 }`}
                               >
@@ -1738,7 +1741,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                         onClick={toggleSelectAllVisibleSurveys}
                         className={`mx-auto flex h-5 w-5 items-center justify-center rounded border-2 transition ${
                           allVisibleSurveysSelected
-                            ? 'border-primary bg-primary text-white dark:text-slate-950'
+                            ? 'border-primary bg-primary text-ink-void'
                             : 'border-borderc bg-surface hover:border-primary'
                         }`}
                       >
@@ -1796,7 +1799,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                             }}
                             className={`mx-auto flex h-5 w-5 items-center justify-center rounded border-2 transition ${
                               isChecked
-                                ? 'border-primary bg-primary text-white dark:text-slate-950'
+                                ? 'border-primary bg-primary text-ink-void'
                                 : 'border-borderc bg-surface hover:border-primary'
                             }`}
                           >
@@ -1961,7 +1964,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950"
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-ink-void"
               >
                 Save Track
               </button>
@@ -2058,7 +2061,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950"
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-ink-void"
               >
                 Create &amp; Open
               </button>
@@ -2167,7 +2170,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950"
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-ink-void"
               >
                 Save Survey
               </button>

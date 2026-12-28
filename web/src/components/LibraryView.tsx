@@ -74,12 +74,12 @@ function formatBadgeMeta(fmt: LibraryFormat): { label: string; cls: string } {
     case 'pdf':
       return {
         label: '.pdf',
-        cls: 'border-slate-400/40 bg-slate-500/10 text-slate-700 dark:text-slate-300',
+        cls: 'border-white/20 bg-white/[0.06] text-ink-primary',
       };
     case 'docx':
       return {
         label: '.docx',
-        cls: 'border-indigo-400/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
+        cls: 'border-ink-accent/40 bg-ink-accent/12 text-ink-accent',
       };
     default:
       return {
@@ -366,7 +366,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   type="button"
                   disabled={uploadBusy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-ink-void disabled:opacity-50"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   {uploadBusy ? 'Decoding...' : 'Upload'}
@@ -386,7 +386,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 onClick={() => setCategory(c)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
                   category === c
-                    ? 'border-primary bg-primary text-white dark:text-slate-950'
+                    ? 'border-primary bg-primary text-ink-void'
                     : 'border-borderc bg-surface text-muted hover:text-ink'
                 }`}
               >
@@ -549,7 +549,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       type="button"
                       onClick={() => setViewerTab(t.id)}
                       className={`relative rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        active ? 'text-white dark:text-slate-950' : 'text-muted hover:text-ink'
+                        active ? 'text-ink-void' : 'text-muted hover:text-ink'
                       }`}
                     >
                       {active && (
@@ -575,7 +575,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       setModalDocId(null);
                       onOpenInStudio(target, 'markdown');
                     }}
-                    className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-white dark:text-slate-950"
+                    className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-ink-void"
                   >
                     <FileText className="h-3 w-3" /> Edit in LM-Studio (.md)
                   </MagneticButton>
@@ -589,7 +589,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       setModalDocId(null);
                       onOpenInStudio(target, 'latex');
                     }}
-                    className="inline-flex items-center gap-1 rounded-md bg-positive px-2.5 py-1 text-[11px] font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded-md bg-positive px-2.5 py-1 text-[11px] font-bold text-ink-void"
                   >
                     <FileCode2 className="h-3 w-3" /> Edit in LM-Studio (.tex)
                   </MagneticButton>
@@ -604,7 +604,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         setModalDocId(null);
                         onOpenInStudio(target, 'markdown');
                       }}
-                      className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-white dark:text-slate-950"
+                      className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-ink-void"
                     >
                       Edit as .md
                     </button>
@@ -615,7 +615,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         setModalDocId(null);
                         onOpenInStudio(target, 'latex');
                       }}
-                      className="inline-flex items-center gap-1 rounded-md bg-positive px-2.5 py-1 text-[11px] font-semibold text-white"
+                      className="inline-flex items-center gap-1 rounded-md bg-positive px-2.5 py-1 text-[11px] font-bold text-ink-void"
                     >
                       Edit as .tex
                     </button>
@@ -774,14 +774,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleSaveBinaryDecoded('markdown')}
-                    className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white dark:text-slate-950"
+                    className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-ink-void"
                   >
                     Open as .md
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleSaveBinaryDecoded('latex')}
-                    className="rounded-lg bg-positive px-3 py-2 text-xs font-semibold text-white"
+                    className="rounded-lg bg-positive px-3 py-2 text-xs font-bold text-ink-void"
                   >
                     Open as .tex
                   </button>

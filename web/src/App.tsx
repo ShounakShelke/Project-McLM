@@ -6,7 +6,12 @@ import { LoginPage } from './components/LoginPage';
 import { Navbar } from './components/Navbar';
 import { OverleafStudioView } from './components/OverleafStudioView';
 import { ResearchView } from './components/ResearchView';
-import { WorkspaceSkeletonGrid } from './components/ui/MotionPrimitives';
+import { CommandPalette } from './components/ui/CommandPalette';
+import {
+  AmbientInkOrbs,
+  SPRING_FLUID,
+  WorkspaceSkeletonGrid,
+} from './components/ui/MotionPrimitives';
 import {
   clearLegacyIndexedDbWorkspace,
   getPreference,
@@ -43,7 +48,6 @@ import type {
   SessionRole,
   Survey,
   SurveyStatus,
-  ThemeMode,
   Track,
   WorkspaceData,
 } from './types';
@@ -81,11 +85,8 @@ export const App: React.FC = () => {
     const saved = getPreference<string>('activeMode', 'research');
     return saved === 'studio' || saved === 'library' ? saved : 'research';
   });
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    const saved = getPreference<string>('theme', 'light');
-    return saved === 'dark' || saved === 'eink' ? saved : 'light';
-  });
   const [backupOpen, setBackupOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
   const [legacyData, setLegacyData] = useState<WorkspaceData | null>(null);
   const [migratingLegacy, setMigratingLegacy] = useState(false);
@@ -102,9 +103,29 @@ export const App: React.FC = () => {
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>([]);
 
-  // Guard against silent focus/visibility refreshes overwriting in-flight saves
   const inFlightMutationsRef = useRef(0);
   const mutationVersionRef = useRef(0);
+
+  // Enforce single Obsidian Ink theme on mount
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('dark', 'eink');
+    root.classList.add('ink-theme');
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#06070A');
+  }, []);
+
+  // Global Cmd+K / Ctrl+K command palette shortcut
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (sessionRole) setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sessionRole]);
 
   const refreshWorkspace = useCallback(async (silent = false) => {
     if (silent && inFlightMutationsRef.current > 0) return;
@@ -118,10 +139,8 @@ export const App: React.FC = () => {
         listLiteratureDrafts(),
         listLibraryDocuments(),
       ]);
-      // Discard stale background refresh if a mutation happened while fetching
       if (silent && versionAtStart !== mutationVersionRef.current) return;
 
-      // Pure DB source of truth — zero hardcoded seed merges or localStorage overlays
       setData(workspace);
 
       const loadedDrafts = loadedDraftsRes.items;
@@ -237,21 +256,6 @@ export const App: React.FC = () => {
     };
   }, [sessionRole]);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove('dark', 'eink');
-    if (theme === 'dark') root.classList.add('dark');
-    else if (theme === 'eink') root.classList.add('eink');
-
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute(
-        'content',
-        theme === 'dark' ? '#0B0F17' : theme === 'eink' ? '#141413' : '#FFFFFF'
-      );
-    }
-  }, [theme]);
-
   const isAdmin = sessionRole === 'shounak';
 
   const handleAuthenticate = (role: SessionRole) => {
@@ -266,6 +270,7 @@ export const App: React.FC = () => {
     }
     setSessionRole(role);
     setBackupOpen(false);
+    setCommandOpen(false);
   };
 
   const handleSignOut = async () => {
@@ -276,6 +281,7 @@ export const App: React.FC = () => {
     }
     await supabase.auth.signOut();
     setBackupOpen(false);
+    setCommandOpen(false);
     setSelectedPaperId(null);
     setSessionRole(null);
   };
@@ -283,12 +289,6 @@ export const App: React.FC = () => {
   const handleModeChange = (next: AppMode) => {
     setMode(next);
     setPreference('activeMode', next);
-  };
-
-  const handleToggleTheme = () => {
-    const next: ThemeMode = theme === 'light' ? 'dark' : theme === 'dark' ? 'eink' : 'light';
-    setTheme(next);
-    setPreference('theme', next);
   };
 
   const runMutation = async (fn: () => Promise<void>) => {
@@ -505,7 +505,6 @@ export const App: React.FC = () => {
     });
   };
 
-  // Unified DB save: every LM-Studio save persists to Supabase `literature_drafts` + `library_documents`
   const handleSaveDraft = async (draft: LiteratureDraft, syncToLibrary = true) => {
     if (!isAdmin) return;
     const libDocId = draft.libraryDocId || `lib-studio-${draft.id}`;
@@ -536,7 +535,8 @@ export const App: React.FC = () => {
           const syncedDoc: LibraryDocument = {
             id: libDocId,
             trackId: mergedDraft.trackId || existingLib?.trackId || 'track-1',
-            filename: existingLib?.filename || primaryFile.name || (isLatex ? 'main.tex' : 'document.md'),
+            filename:
+              existingLib?.filename || primaryFile.name || (isLatex ? 'main.tex' : 'document.md'),
             title: mergedDraft.title || existingLib?.title || 'Untitled Document',
             category: existingLib?.category || 'Studio Draft',
             format: isLatex ? 'latex' : 'markdown',
@@ -556,7 +556,9 @@ export const App: React.FC = () => {
           const savedLib = await putLibraryDocument(syncedDoc);
           setLibraryDocs((prev) => {
             const exists = prev.some((d) => d.id === savedLib.id);
-            return exists ? prev.map((d) => (d.id === savedLib.id ? savedLib : d)) : [savedLib, ...prev];
+            return exists
+              ? prev.map((d) => (d.id === savedLib.id ? savedLib : d))
+              : [savedLib, ...prev];
           });
         }
       }
@@ -570,10 +572,6 @@ export const App: React.FC = () => {
     if (activeDraftId === id) setActiveDraftId(null);
   };
 
-  // Format-locked handoff from Library -> LM-Studio
-  // - .md  -> strictly Markdown editor
-  // - .tex -> strictly LaTeX editor
-  // - .pdf / .docx -> dual-way (uses preferredFormat chosen by user)
   const handleOpenLibraryDocInStudio = (
     doc: LibraryDocument,
     preferredFormat?: 'markdown' | 'latex'
@@ -607,7 +605,7 @@ export const App: React.FC = () => {
       : doc.content;
 
     const targetFilename =
-      doc.format === targetFormat || (doc.format === 'latex' && targetFormat === 'latex') || (doc.format === 'markdown' && targetFormat === 'markdown')
+      doc.format === targetFormat
         ? doc.filename
         : `${baseName}.${targetFormat === 'latex' ? 'tex' : 'md'}`;
 
@@ -666,8 +664,10 @@ export const App: React.FC = () => {
   if (!authReady) {
     return (
       <MotionConfig reducedMotion="user">
-        <div className="min-h-screen flex items-center justify-center p-6">
-          <div className="mclm-card px-6 py-4 text-xs text-muted">Checking session...</div>
+        <div className="min-h-screen flex items-center justify-center p-6 bg-ink-void">
+          <div className="mclm-liquid-glass rounded-2xl border border-white/[0.08] px-6 py-4 font-mono text-xs text-ink-secondary">
+            Initializing Obsidian Ink v3.0...
+          </div>
         </div>
       </MotionConfig>
     );
@@ -676,23 +676,19 @@ export const App: React.FC = () => {
   if (!sessionRole) {
     return (
       <MotionConfig reducedMotion="user">
-        <LoginPage
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onAuthenticate={handleAuthenticate}
-        />
+        <LoginPage onAuthenticate={handleAuthenticate} />
       </MotionConfig>
     );
   }
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col">
+      <div className="relative min-h-screen flex flex-col">
+        <AmbientInkOrbs mode={mode} active={syncing} />
+
         <Navbar
           mode={mode}
           onModeChange={handleModeChange}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
           role={sessionRole}
           syncing={syncing}
           lastSyncedAt={lastSyncedAt}
@@ -700,12 +696,13 @@ export const App: React.FC = () => {
           onOpenBackup={() => {
             if (isAdmin) setBackupOpen(true);
           }}
+          onOpenCommand={() => setCommandOpen(true)}
           onSignOut={handleSignOut}
         />
 
-        <main className="mx-auto w-full max-w-none flex-1 px-3 py-4 pb-24 sm:px-5 lg:px-6 sm:py-5 sm:pb-6 space-y-4">
+        <main className="mx-auto w-full max-w-none flex-1 px-3 py-4 pb-28 sm:px-5 lg:px-6 sm:py-5 sm:pb-8 space-y-4">
           {isAdmin && legacyData && (
-            <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-xs text-ink flex flex-wrap items-center justify-between gap-3">
+            <div className="mclm-card border-ink-accent/40 bg-ink-accent/10 px-4 py-3 text-xs text-ink-primary flex flex-wrap items-center justify-between gap-3">
               <span>
                 Found unsynced local data from your earlier browser session ({legacyData.papers.length}{' '}
                 papers, {legacyData.surveys.length} surveys). Push it to Supabase so it persists
@@ -716,7 +713,7 @@ export const App: React.FC = () => {
                   type="button"
                   disabled={migratingLegacy}
                   onClick={() => void handleMigrateLegacyData()}
-                  className="rounded-md bg-primary px-3 py-1.5 font-semibold text-white dark:text-slate-950 disabled:opacity-50"
+                  className="ink-btn-primary rounded-lg px-3 py-1.5 font-bold disabled:opacity-50"
                 >
                   {migratingLegacy ? 'Syncing...' : 'Sync to Supabase Now'}
                 </button>
@@ -726,7 +723,7 @@ export const App: React.FC = () => {
                     await clearLegacyIndexedDbWorkspace();
                     setLegacyData(null);
                   }}
-                  className="rounded-md border border-borderc bg-surface px-2.5 py-1.5 text-muted hover:text-ink"
+                  className="rounded-lg border border-white/10 bg-ink-elevated px-2.5 py-1.5 text-ink-secondary hover:text-ink-primary"
                 >
                   Dismiss
                 </button>
@@ -735,12 +732,12 @@ export const App: React.FC = () => {
           )}
 
           {dbError && (
-            <div className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-3 text-xs text-ink flex items-center justify-between gap-3">
+            <div className="mclm-card border-ink-danger/45 bg-ink-danger/10 px-4 py-3 text-xs text-ink-primary flex items-center justify-between gap-3">
               <span>Supabase Error: {dbError}</span>
               <button
                 type="button"
                 onClick={() => void refreshWorkspace(false)}
-                className="rounded-md border border-borderc bg-surface px-2.5 py-1 font-semibold text-ink hover:border-primary"
+                className="rounded-lg border border-white/10 bg-ink-elevated px-2.5 py-1 font-semibold text-ink-primary hover:border-ink-accent/60"
               >
                 Retry
               </button>
@@ -753,16 +750,15 @@ export const App: React.FC = () => {
             ) : mode === 'research' ? (
               <motion.div
                 key="mode-research"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 8, scale: 0.992 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={SPRING_FLUID}
               >
                 <ResearchView
                   tracks={data.tracks}
                   papers={data.papers}
                   surveys={data.surveys}
-                  theme={theme}
                   readOnly={!isAdmin}
                   selectedPaperId={selectedPaperId}
                   onSelectPaper={setSelectedPaperId}
@@ -782,10 +778,10 @@ export const App: React.FC = () => {
             ) : mode === 'studio' ? (
               <motion.div
                 key="mode-studio"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 8, scale: 0.992 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={SPRING_FLUID}
               >
                 <OverleafStudioView
                   drafts={drafts}
@@ -803,10 +799,10 @@ export const App: React.FC = () => {
             ) : (
               <motion.div
                 key="mode-library"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 8, scale: 0.992 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={SPRING_FLUID}
               >
                 <LibraryView
                   documents={libraryDocs}
@@ -820,6 +816,23 @@ export const App: React.FC = () => {
           </AnimatePresence>
         </main>
 
+        <CommandPalette
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          onNavigateMode={handleModeChange}
+          onSelectPaper={(id) => {
+            setSelectedPaperId(id);
+            handleModeChange('research');
+          }}
+          onOpenLibraryDoc={(doc) => handleOpenLibraryDocInStudio(doc)}
+          onSync={handleManualSync}
+          onOpenSettings={isAdmin ? () => setBackupOpen(true) : undefined}
+          papers={data.papers}
+          surveys={data.surveys}
+          libraryDocs={libraryDocs}
+          isAdmin={isAdmin}
+        />
+
         {isAdmin && (
           <BackupDrawer
             open={backupOpen}
@@ -827,7 +840,6 @@ export const App: React.FC = () => {
             data={data}
             libraryCount={libraryDocs.length}
             draftCount={drafts.length}
-            theme={theme}
             lastSyncedAt={lastSyncedAt}
             onRestoreData={handleRestoreData}
             onResetSeed={handleResetSeed}

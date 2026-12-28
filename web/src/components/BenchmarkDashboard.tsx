@@ -22,14 +22,12 @@ import type {
   BenchmarkRun,
   BenchmarkSuite,
   ImportedBenchmarkJson,
-  ThemeMode,
 } from '../types';
 import { fmtMetric, uid } from '../utils/helpers';
 
 interface BenchmarkDashboardProps {
   paperId: string;
   benchmark: BenchmarkSuite;
-  theme: ThemeMode;
   readOnly?: boolean;
   onUpdateBenchmark: (next: BenchmarkSuite) => Promise<void>;
 }
@@ -57,7 +55,6 @@ function parseNum(val: string): number | null {
 export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
   paperId,
   benchmark,
-  theme,
   readOnly = false,
   onUpdateBenchmark,
 }) => {
@@ -75,13 +72,8 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
   const runs = benchmark.runs || [];
 
   const palette = useMemo(
-    () =>
-      theme === 'dark'
-        ? ['#38BDF8', '#A78BFA', '#34D399', '#FBBF24']
-        : theme === 'eink'
-          ? ['#D9D4C8', '#8FB39B', '#C7926A', '#9FA8B2']
-          : ['#B7202E', '#ED1C24', '#1F2937', '#D97706'],
-    [theme]
+    () => ['#638CFF', '#34D399', '#FBBF24', '#FB7185'],
+    []
   );
 
   // Build Recharts grouped bar chart data: 1 category per metric, 1 bar per run
@@ -309,7 +301,7 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleSaveMeta}
-                className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-white dark:text-slate-950"
+                className="ink-btn-primary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold"
               >
                 <Check className="h-3 w-3" /> Save
               </button>
@@ -329,7 +321,7 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition hover:opacity-90"
+              className="ink-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
             >
               <Upload className="h-3.5 w-3.5" />
               Import benchmark_results.json
@@ -422,26 +414,31 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
               <BarChart data={chartData} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke={theme === 'dark' ? '#1E293B' : '#E5E7EB'}
+                  stroke="rgba(255, 255, 255, 0.06)"
                 />
                 <XAxis
                   dataKey="metric"
-                  tick={{ fill: theme === 'dark' ? '#94A3B8' : '#58595B', fontSize: 12 }}
+                  tick={{ fill: '#9BA3B5', fontSize: 12 }}
+                  axisLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }}
                 />
                 <YAxis
                   domain={[0, 1]}
-                  tick={{ fill: theme === 'dark' ? '#94A3B8' : '#58595B', fontSize: 11 }}
+                  tick={{ fill: '#9BA3B5', fontSize: 11 }}
+                  axisLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }}
                 />
                 <Tooltip
+                  cursor={{ fill: 'rgba(99, 140, 255, 0.08)' }}
                   contentStyle={{
-                    backgroundColor: theme === 'dark' ? '#121826' : '#FFFFFF',
-                    borderColor: theme === 'dark' ? '#1E293B' : '#E5E7EB',
-                    borderRadius: '0.5rem',
+                    backgroundColor: 'rgba(18, 21, 31, 0.92)',
+                    borderColor: 'rgba(255, 255, 255, 0.14)',
+                    borderRadius: '0.75rem',
                     fontSize: '12px',
-                    color: theme === 'dark' ? '#F1F5F9' : '#1A1D20',
+                    color: '#F4F6FB',
+                    backdropFilter: 'blur(16px)',
+                    boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', color: '#9BA3B5' }} />
                 {runs.map((run, idx) => {
                   const key = run.name?.trim() || `Run ${idx + 1}`;
                   return (
@@ -747,7 +744,7 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950"
+                className="ink-btn-primary rounded-lg px-4 py-1.5 text-xs font-semibold"
               >
                 Save Run
               </button>
