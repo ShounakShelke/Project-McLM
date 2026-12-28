@@ -1,20 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  CheckCircle2,
   FileCode2,
   FlaskConical,
   Heart,
-  Layers,
   Library,
   LogOut,
   RefreshCw,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   User,
-  X,
 } from 'lucide-react';
 import type { AppMode, SessionRole, ThemeMode } from '../types';
 import { formatDateTime } from '../utils/helpers';
@@ -22,12 +18,11 @@ import { McLMLogo } from './McLMLogo';
 import { ThemeCycleButton } from './ui/ActionDialogs';
 import {
   MagneticButton,
-  OriginAwarePopover,
   ProgressActionButton,
   SPRING_SNAPPY,
   ToggleSquashButton,
 } from './ui/MotionPrimitives';
-import { FloatingDockItem, LiveStatusDot } from './ui/ObsidianPrimitives';
+import { FloatingDockItem } from './ui/ObsidianPrimitives';
 
 interface NavbarProps {
   mode: AppMode;
@@ -55,29 +50,6 @@ const NAV_ITEMS: Array<{
   { mode: 'library', label: 'Library', shortLabel: 'Library', shortcut: '3', icon: Library },
 ];
 
-const V3_HIGHLIGHTS = [
-  {
-    title: '3-Theme System (Light / Dark / E-Ink)',
-    detail: 'Instant cycle between General Light, Studio Dark, and matte E-Ink Paper mode.',
-  },
-  {
-    title: '24-Reference Design System',
-    detail: 'Liquid Glass, Border Beam, Shimmer CTAs, Tracing Beam, Velocity Tilt & Spotlight.',
-  },
-  {
-    title: 'Signature Physics & Controls',
-    detail: 'Toggle Squash, 800ms Hold-to-Confirm, Magnetic parallax, Origin-Aware Menus & Search Expand.',
-  },
-  {
-    title: 'Keyboard-First ⌘K Palette',
-    detail: 'Instant jump across Research, LM-Studio, Library, papers & live Supabase Sync.',
-  },
-  {
-    title: 'Expanded Topbar & Skrewer Stats',
-    detail: 'Roomier command taskbar with live workspace metrics organized inside The Skrewer.',
-  },
-];
-
 export const Navbar: React.FC<NavbarProps> = ({
   mode,
   onModeChange,
@@ -93,8 +65,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const isAdmin = role === 'shounak';
   const [scrolled, setScrolled] = useState(false);
-  const [changelogOpen, setChangelogOpen] = useState(false);
-  const versionTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -151,79 +121,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <span aria-hidden="true" className="hidden md:block h-6 w-px bg-ink-border" />
-
-            {/* Interactive v3.0 What's New Pill -> Origin-Aware Popover */}
-            <div className="relative">
-              <button
-                ref={versionTriggerRef}
-                type="button"
-                onClick={() => setChangelogOpen((v) => !v)}
-                aria-expanded={changelogOpen}
-                aria-haspopup="menu"
-                title="View what's new in Project McLM v3.0"
-                className="ink-hover-slide inline-flex h-8 items-center gap-1.5 rounded-full border border-ink-accent/45 bg-ink-accent/12 px-3 font-mono text-[11px] font-semibold text-ink-accent transition hover:border-ink-accent/75 hover:bg-ink-accent/20"
-              >
-                <LiveStatusDot color={syncing ? 'warning' : 'success'} />
-                <span>v3.0</span>
-                <Sparkles className="hidden sm:inline h-3 w-3 opacity-85" />
-              </button>
-
-              <OriginAwarePopover
-                open={changelogOpen}
-                onClose={() => setChangelogOpen(false)}
-                origin="top left"
-                triggerRef={versionTriggerRef}
-                className="absolute left-0 top-full mt-3 w-80 sm:w-[350px] rounded-2xl border border-ink-border p-4"
-              >
-                <div className="flex items-start justify-between gap-2 border-b border-ink-border pb-2.5">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <Layers className="h-4 w-4 text-ink-accent" />
-                      <span className="font-heading text-xs font-bold text-ink-primary">
-                        Project McLM v3.0
-                      </span>
-                    </div>
-                    <p className="mt-0.5 font-mono text-[10px] text-ink-tertiary">
-                      Release highlights &amp; upgraded UI system
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setChangelogOpen(false)}
-                    aria-label="Close release notes"
-                    className="rounded-lg p-1 text-ink-secondary hover:bg-ink-base hover:text-ink-primary"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <ul className="mt-3 space-y-2">
-                  {V3_HIGHLIGHTS.map((item) => (
-                    <li
-                      key={item.title}
-                      className="flex items-start gap-2 rounded-xl border border-ink-border bg-ink-base/70 px-2.5 py-2"
-                    >
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-success" />
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-ink-primary leading-tight">
-                          {item.title}
-                        </div>
-                        <div className="mt-0.5 text-[10.5px] leading-snug text-ink-secondary">
-                          {item.detail}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-3 flex items-center justify-between border-t border-ink-border pt-2 font-mono text-[10px] text-ink-tertiary">
-                  <span>Ref guide: design.md</span>
-                  <span className="inline-flex items-center gap-1 text-ink-success">
-                    <LiveStatusDot color="success" /> 100% Parity
-                  </span>
-                </div>
-              </OriginAwarePopover>
-            </div>
 
             {/* Compact Role Indicator */}
             <span

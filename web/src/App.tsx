@@ -32,7 +32,6 @@ import {
   removeSurveys,
   removeTrack,
   replaceWorkspaceData,
-  resetToStarterSeed,
   setPreference,
   updatePapersBatch,
   updateSurveysBatch,
@@ -523,15 +522,6 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleResetSeed = async () => {
-    if (!isAdmin) return;
-    await runMutation(async () => {
-      const starter = await resetToStarterSeed();
-      setData(starter);
-      setSelectedPaperId(null);
-    });
-  };
-
   const handleSaveLibraryDoc = async (doc: LibraryDocument) => {
     if (!isAdmin) return;
     await runMutation(async () => {
@@ -903,7 +893,6 @@ export const App: React.FC = () => {
             theme={theme}
             lastSyncedAt={lastSyncedAt}
             onRestoreData={handleRestoreData}
-            onResetSeed={handleResetSeed}
           />
         )}
       </div>

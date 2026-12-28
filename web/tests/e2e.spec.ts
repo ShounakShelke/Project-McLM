@@ -112,14 +112,8 @@ test.describe('Project McLM v3.0 E2E Suite', () => {
     await themeBtn.click(); // -> Dark
     await expect(page.locator('html')).toHaveClass(/dark/);
 
-    // Open v3.0 release highlights origin-aware popover & verify Escape dismissal
-    const v3Badge = page.getByRole('button', { name: /v3\.0/i }).first();
-    await v3Badge.click();
-    await expect(page.getByText(/Release highlights & upgraded UI system/i)).toBeVisible();
-    await page.waitForTimeout(260);
-    await page.screenshot({ path: 'test-results/02b-v3-topbar-popover.png', fullPage: false });
-    await page.keyboard.press('Escape');
-    await expect(page.getByText(/Release highlights & upgraded UI system/i)).toBeHidden();
+    // Confirm v3.0 release pill was moved OUT of topbar into The Skrewer
+    await expect(page.locator('header').getByRole('button', { name: /v3\.0/i })).toHaveCount(0);
 
     // Toggle Squash (role="switch")
     const tracksSwitch = page.getByRole('switch').first();

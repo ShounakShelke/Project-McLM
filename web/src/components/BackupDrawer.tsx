@@ -12,7 +12,7 @@ import {
   FolderKanban,
   Globe,
   HardDrive,
-  RotateCcw,
+  Layers,
   Sparkles,
   Upload,
   X,
@@ -26,7 +26,7 @@ import {
   parseJsonBackup,
   triggerFileDownload,
 } from '../storage/backup';
-import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
+import { DownloadMenuButton } from './ui/ActionDialogs';
 import { MagneticButton, SPRING_FLUID } from './ui/MotionPrimitives';
 import { AnimatedCounter, LiveStatusDot } from './ui/ObsidianPrimitives';
 
@@ -39,11 +39,33 @@ interface BackupDrawerProps {
   theme: ThemeMode;
   lastSyncedAt: string | null;
   onRestoreData: (next: WorkspaceData) => Promise<void>;
-  onResetSeed: () => Promise<void>;
 }
 
 const GITHUB_REPO_URL = 'https://github.com/ShounakShelke/Project-McLM';
 const LIVE_SITE_URL = 'https://shounakshelke.github.io/Project-McLM/';
+
+const V3_HIGHLIGHTS = [
+  {
+    title: '3-Theme System (Light / Dark / E-Ink)',
+    detail: 'Instant cycle between General Light, Studio Dark, and matte E-Ink Paper mode.',
+  },
+  {
+    title: '24-Reference Design System',
+    detail: 'Liquid Glass, Border Beam, Shimmer CTAs, Tracing Beam, Velocity Tilt & Spotlight.',
+  },
+  {
+    title: 'Signature Physics & Controls',
+    detail: 'Toggle Squash, 800ms Hold-to-Confirm, Magnetic parallax, Origin-Aware Menus & Search Expand.',
+  },
+  {
+    title: 'Keyboard-First ⌘K Palette',
+    detail: 'Instant jump across Research, LM-Studio, Library, papers & live Supabase Sync.',
+  },
+  {
+    title: 'Expanded Topbar & Skrewer Stats',
+    detail: 'Roomier command taskbar with live workspace metrics organized inside The Skrewer.',
+  },
+];
 
 export const BackupDrawer: React.FC<BackupDrawerProps> = ({
   open,
@@ -54,12 +76,12 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
   theme,
   lastSyncedAt,
   onRestoreData,
-  onResetSeed,
 }) => {
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const sqliteInputRef = useRef<HTMLInputElement>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
 
   const stamp = new Date().toISOString().slice(0, 10);
   const activeTracksCount = data.tracks.filter((t) => t.isActive).length;
@@ -150,18 +172,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
     }
   };
 
-  const handleReset = async () => {
-    setBusy(true);
-    try {
-      await onResetSeed();
-      setStatusMsg({ kind: 'ok', text: 'Workspace reset to starter seed.' });
-    } catch (err) {
-      setStatusMsg({ kind: 'err', text: String(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <AnimatePresence>
       {open && (
@@ -226,14 +236,77 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-ink-success/40 bg-ink-success/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-success">
-                    <LiveStatusDot color="success" /> v3.0
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowChangelog((v) => !v)}
+                    aria-expanded={showChangelog}
+                    title="View what's new in Project McLM v3.0"
+                    className="ink-hover-slide inline-flex h-7 items-center gap-1.5 rounded-full border border-ink-accent/45 bg-ink-accent/12 px-2.5 font-mono text-[10.5px] font-semibold text-ink-accent transition hover:border-ink-accent/75 hover:bg-ink-accent/20"
+                  >
+                    <LiveStatusDot color="success" />
+                    <span>v3.0</span>
+                    <Sparkles className="h-3 w-3 opacity-85" />
+                  </button>
                 </div>
                 <p className="text-xs text-ink-secondary leading-relaxed">
                   Source code, GitHub Pages CI/CD deployment, Supabase SQL migrations, and
                   research notebooks.
                 </p>
+
+                <AnimatePresence initial={false}>
+                  {showChangelog && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-1 rounded-xl border border-ink-border bg-ink-elevated p-3 space-y-2.5">
+                        <div className="flex items-center justify-between border-b border-ink-border pb-2">
+                          <div className="flex items-center gap-1.5">
+                            <Layers className="h-3.5 w-3.5 text-ink-accent" />
+                            <span className="font-heading text-xs font-bold text-ink-primary">
+                              Release Highlights · v3.0
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setShowChangelog(false)}
+                            aria-label="Close release notes"
+                            className="rounded p-0.5 text-ink-secondary hover:text-ink-primary"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <ul className="space-y-1.5">
+                          {V3_HIGHLIGHTS.map((item) => (
+                            <li
+                              key={item.title}
+                              className="flex items-start gap-2 rounded-lg border border-ink-border bg-ink-base/70 px-2.5 py-1.5"
+                            >
+                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-success" />
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-semibold text-ink-primary leading-tight">
+                                  {item.title}
+                                </div>
+                                <div className="mt-0.5 text-[10.5px] leading-snug text-ink-secondary">
+                                  {item.detail}
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="flex items-center justify-between border-t border-ink-border pt-1.5 font-mono text-[10px] text-ink-tertiary">
+                          <span>Ref guide: design.md</span>
+                          <span className="inline-flex items-center gap-1 text-ink-success">
+                            <LiveStatusDot color="success" /> 100% Parity
+                          </span>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <div className="grid grid-cols-2 gap-2">
                   <a
                     href={GITHUB_REPO_URL}
@@ -452,27 +525,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 </div>
               )}
 
-              {/* Danger Zone */}
-              <div className="mclm-card border-ink-danger/25 p-4 space-y-2.5">
-                <h3 className="font-heading text-xs font-semibold uppercase tracking-wider text-ink-danger">
-                  Danger Zone · Starter Seed
-                </h3>
-                <p className="text-xs text-ink-secondary">
-                  Replaces all Supabase tracks, papers, and surveys with the default starter seed.
-                </p>
-                <ConfirmDeleteButton
-                  itemTitle="all live workspace records"
-                  itemType="workspace & reset seed"
-                  description="This replaces all current Supabase records with the 3 starter tracks & papers. Export a backup from above first if needed. Hold for 800ms to confirm."
-                  label="Reset to Starter Seed"
-                  title="Reset Workspace to Starter Seed"
-                  onConfirm={handleReset}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-danger/40 bg-ink-danger/10 px-3 py-1.5 text-xs font-semibold text-ink-danger hover:bg-ink-danger/18"
-                />
-                <div className="hidden">
-                  <RotateCcw />
-                </div>
-              </div>
             </div>
           </motion.div>
         </motion.div>
