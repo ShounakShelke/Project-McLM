@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  darkMode: ['selector', ':is(.dark, .eink)'],
   theme: {
     extend: {
       fontFamily: {
@@ -10,7 +11,7 @@ export default {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
-        /* Obsidian Ink Single-Theme Palette */
+        /* 3-Theme Adaptive Palette (Light / Dark / E-Ink) */
         'ink-void': 'var(--ink-void)',
         'ink-base': 'var(--ink-base)',
         'ink-elevated': 'var(--ink-elevated)',
@@ -23,11 +24,12 @@ export default {
         'ink-secondary': 'var(--ink-text-secondary)',
         'ink-tertiary': 'var(--ink-text-tertiary)',
         'ink-accent': 'var(--ink-accent)',
+        'ink-accent-contrast': 'var(--ink-accent-contrast)',
         'ink-success': 'var(--ink-success)',
         'ink-warning': 'var(--ink-warning)',
         'ink-danger': 'var(--ink-danger)',
 
-        /* Semantic aliases mapped strictly to Obsidian Ink for seamless component harmony */
+        /* Semantic aliases mapped dynamically to active theme */
         canvas: 'var(--ink-void)',
         surface: 'var(--ink-elevated)',
         'surface-alt': 'var(--ink-base)',
@@ -42,12 +44,6 @@ export default {
       borderRadius: {
         xl: '0.875rem',
         '2xl': '1.125rem',
-      },
-      boxShadow: {
-        'ink-glass':
-          '0 18px 48px rgba(0, 0, 0, 0.52), 0 1px 0 inset rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.06)',
-        'ink-glow':
-          '0 0 0 1px rgba(124, 156, 255, 0.45), 0 10px 34px rgba(99, 140, 255, 0.24)',
       },
     },
   },

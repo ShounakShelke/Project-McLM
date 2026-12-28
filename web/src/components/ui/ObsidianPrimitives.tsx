@@ -16,21 +16,19 @@ interface HeroAppFrameProps {
 
 export const HeroAppFrame: React.FC<HeroAppFrameProps> = ({
   title = 'Project McLM · v3.0',
-  badge = 'Obsidian Ink',
+  badge = 'v3.0 Live',
   children,
   className = '',
   showBeam = true,
 }) => (
   <div className={`relative ${className}`}>
-    {/* Ambient cobalt aura behind frame */}
     <div
       aria-hidden="true"
       className="pointer-events-none absolute -inset-4 -z-10 rounded-[28px] bg-gradient-to-b from-ink-accent/20 via-ink-accent/5 to-transparent blur-2xl opacity-70"
     />
-    <div className="mclm-liquid-glass ink-noise relative overflow-hidden rounded-2xl border border-white/10 shadow-[0_32px_90px_rgba(0,0,0,0.68)]">
+    <div className="mclm-liquid-glass ink-noise relative overflow-hidden rounded-2xl border border-ink-border shadow-[0_26px_72px_rgba(0,0,0,0.28)]">
       {showBeam && <div aria-hidden="true" className="ink-border-beam-ring" />}
-      {/* macOS Chrome Title Bar */}
-      <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#0B0D13]/80 px-4 py-2.5">
+      <div className="flex items-center justify-between border-b border-ink-border bg-ink-base/85 px-4 py-2.5">
         <div className="flex items-center gap-1.5" aria-hidden="true">
           <span className="h-2.5 w-2.5 rounded-full bg-[#FB7185]/80" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#FBBF24]/80" />
@@ -64,7 +62,7 @@ export const LiquidGlassPanel: React.FC<LiquidGlassPanelProps> = ({
   beam = false,
 }) => (
   <div
-    className={`mclm-liquid-glass relative overflow-hidden rounded-2xl border border-white/[0.07] ${
+    className={`mclm-liquid-glass relative overflow-hidden rounded-2xl border border-ink-border ${
       noise ? 'ink-noise' : ''
     } ${className}`}
   >
@@ -188,15 +186,15 @@ export const TracingBeamSteps: React.FC<TracingBeamStepsProps> = ({
         {/* Track Line */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-4 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-white/[0.08]"
+          className="absolute inset-x-4 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-ink-border"
         />
-        {/* Glowing Cobalt Tracing Beam */}
+        {/* Glowing Tracing Beam */}
         <motion.div
           aria-hidden="true"
           initial={false}
           animate={{ width: `calc(${pct}% - 24px)` }}
           transition={SPRING_FLUID}
-          className="absolute left-4 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-gradient-to-r from-ink-accent/40 via-ink-accent to-ink-success shadow-[0_0_12px_rgba(99,140,255,0.75)]"
+          className="absolute left-4 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-gradient-to-r from-ink-accent/40 via-ink-accent to-ink-success shadow-[0_0_12px_var(--ink-accent-glow)]"
         />
 
         {steps.map((step, idx) => {
@@ -217,16 +215,16 @@ export const TracingBeamSteps: React.FC<TracingBeamStepsProps> = ({
                 transition={SPRING_SNAPPY}
                 className={`flex h-4 w-4 items-center justify-center rounded-full border transition-colors ${
                   isCurrent
-                    ? 'border-ink-accent bg-ink-accent shadow-[0_0_14px_rgba(99,140,255,0.85)]'
+                    ? 'border-ink-accent bg-ink-accent shadow-[0_0_14px_var(--ink-accent-glow)]'
                     : isReached
                       ? 'border-ink-accent/70 bg-ink-elevated'
-                      : 'border-white/20 bg-ink-void group-hover:border-white/40'
+                      : 'border-ink-border bg-ink-void group-hover:border-ink-accent/50'
                 }`}
               >
                 {isReached && !isCurrent && (
                   <span className="h-1.5 w-1.5 rounded-full bg-ink-accent" />
                 )}
-                {isCurrent && <span className="h-1.5 w-1.5 rounded-full bg-ink-void" />}
+                {isCurrent && <span className="h-1.5 w-1.5 rounded-full bg-ink-accent-contrast" />}
               </motion.span>
               <span
                 className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
@@ -327,15 +325,15 @@ export const FloatingDockItem: React.FC<DockItemProps> = ({
     whileHover={{ y: -3, scale: 1.07 }}
     whileTap={{ scale: 0.94 }}
     transition={SPRING_SNAPPY}
-    className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-4 py-1.5 text-[11px] font-semibold transition-colors ${
-      active ? 'text-ink-void' : 'text-ink-secondary hover:text-ink-primary'
+    className={`relative flex flex-col items-center justify-center gap-1 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors ${
+      active ? 'text-ink-accent-contrast' : 'text-ink-secondary hover:text-ink-primary'
     }`}
   >
     {active && (
       <motion.span
         layoutId={layoutId}
         transition={SPRING_SNAPPY}
-        className="absolute inset-0 rounded-xl bg-ink-accent shadow-[0_0_20px_rgba(99,140,255,0.45)]"
+        className="absolute inset-0 rounded-xl bg-ink-accent shadow-[0_0_20px_var(--ink-accent-glow)]"
       />
     )}
     <span className="relative z-10">{icon}</span>
@@ -372,7 +370,7 @@ export function TapPillGlide<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#06070A]/80 p-1 ${className}`}
+      className={`inline-flex items-center gap-1 rounded-xl border border-ink-border bg-ink-base/90 p-1 ${className}`}
     >
       {tabs.map((tab) => {
         const active = value === tab.value;
@@ -384,14 +382,14 @@ export function TapPillGlide<T extends string>({
             aria-selected={active}
             onClick={() => onChange(tab.value)}
             className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              active ? 'text-ink-void' : 'text-ink-secondary hover:text-ink-primary'
+              active ? 'text-ink-accent-contrast' : 'text-ink-secondary hover:text-ink-primary'
             }`}
           >
             {active && (
               <motion.span
                 layoutId={layoutId}
                 transition={SPRING_SNAPPY}
-                className="absolute inset-0 rounded-lg bg-ink-accent shadow-[0_0_18px_rgba(99,140,255,0.38)]"
+                className="absolute inset-0 rounded-lg bg-ink-accent shadow-[0_0_18px_var(--ink-accent-glow)]"
               />
             )}
             {tab.icon && <span className="relative z-10">{tab.icon}</span>}
@@ -400,8 +398,8 @@ export function TapPillGlide<T extends string>({
               <span
                 className={`relative z-10 ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
                   active
-                    ? 'bg-black/20 text-ink-void'
-                    : 'bg-white/[0.06] text-ink-secondary'
+                    ? 'bg-black/20 text-ink-accent-contrast'
+                    : 'bg-ink-elevated text-ink-secondary'
                 }`}
               >
                 {tab.count}

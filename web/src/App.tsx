@@ -48,6 +48,7 @@ import type {
   SessionRole,
   Survey,
   SurveyStatus,
+  ThemeMode,
   Track,
   WorkspaceData,
 } from './types';
@@ -85,6 +86,10 @@ export const App: React.FC = () => {
     const saved = getPreference<string>('activeMode', 'research');
     return saved === 'studio' || saved === 'library' ? saved : 'research';
   });
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const saved = getPreference<string>('theme', 'dark');
+    return saved === 'light' || saved === 'eink' ? saved : 'dark';
+  });
   const [backupOpen, setBackupOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
@@ -106,14 +111,27 @@ export const App: React.FC = () => {
   const inFlightMutationsRef = useRef(0);
   const mutationVersionRef = useRef(0);
 
-  // Enforce single Obsidian Ink theme on mount
+  // Sync 3-way theme class (Light / Dark / E-Ink) & browser theme-color
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('dark', 'eink');
-    root.classList.add('ink-theme');
+    root.classList.remove('dark', 'eink', 'ink-theme');
+    if (theme === 'dark') root.classList.add('dark');
+    else if (theme === 'eink') root.classList.add('eink');
+
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', '#06070A');
-  }, []);
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        theme === 'dark' ? '#06070A' : theme === 'eink' ? '#141413' : '#FFFFFF'
+      );
+    }
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    const next: ThemeMode = theme === 'light' ? 'dark' : theme === 'dark' ? 'eink' : 'light';
+    setTheme(next);
+    setPreference('theme', next);
+  };
 
   // Global Cmd+K / Ctrl+K command palette shortcut
   useEffect(() => {
@@ -257,6 +275,34 @@ export const App: React.FC = () => {
   }, [sessionRole]);
 
   const isAdmin = sessionRole === 'shounak';
+
+  // Expose structured read-only metadata for mobile wrappers & scrapers (non-destructive)
+  useEffect(() => {
+    const win = window as Window & {
+      __MCLM_META__?: {
+        app: string;
+        version: string;
+        theme: ThemeMode;
+        mode: AppMode;
+        role: SessionRole | null;
+        counts: { tracks: number; papers: number; surveys: number; library: number; drafts: number };
+      };
+    };
+    win.__MCLM_META__ = {
+      app: 'Project McLM',
+      version: '3.0',
+      theme,
+      mode,
+      role: sessionRole,
+      counts: {
+        tracks: data.tracks.length,
+        papers: data.papers.length,
+        surveys: data.surveys.length,
+        library: libraryDocs.length,
+        drafts: drafts.length,
+      },
+    };
+  }, [theme, mode, sessionRole, data.tracks.length, data.papers.length, data.surveys.length, libraryDocs.length, drafts.length]);
 
   const handleAuthenticate = (role: SessionRole) => {
     try {
@@ -665,8 +711,8 @@ export const App: React.FC = () => {
     return (
       <MotionConfig reducedMotion="user">
         <div className="min-h-screen flex items-center justify-center p-6 bg-ink-void">
-          <div className="mclm-liquid-glass rounded-2xl border border-white/[0.08] px-6 py-4 font-mono text-xs text-ink-secondary">
-            Initializing Obsidian Ink v3.0...
+          <div className="mclm-liquid-glass rounded-2xl border border-ink-border px-6 py-4 font-mono text-xs text-ink-secondary">
+            Initializing Project McLM v3.0...
           </div>
         </div>
       </MotionConfig>
@@ -676,19 +722,32 @@ export const App: React.FC = () => {
   if (!sessionRole) {
     return (
       <MotionConfig reducedMotion="user">
-        <LoginPage onAuthenticate={handleAuthenticate} />
+        <LoginPage
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onAuthenticate={handleAuthenticate}
+        />
       </MotionConfig>
     );
   }
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-screen flex flex-col">
+      <div
+        className="relative min-h-screen flex flex-col"
+        data-mclm-app="Project McLM"
+        data-mclm-version="3.0"
+        data-mclm-theme={theme}
+        data-mclm-mode={mode}
+        data-mclm-role={sessionRole}
+      >
         <AmbientInkOrbs mode={mode} active={syncing} />
 
         <Navbar
           mode={mode}
           onModeChange={handleModeChange}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           role={sessionRole}
           syncing={syncing}
           lastSyncedAt={lastSyncedAt}
@@ -700,7 +759,7 @@ export const App: React.FC = () => {
           onSignOut={handleSignOut}
         />
 
-        <main className="mx-auto w-full max-w-none flex-1 px-3 py-4 pb-28 sm:px-5 lg:px-6 sm:py-5 sm:pb-8 space-y-4">
+        <main className="mx-auto w-full max-w-none flex-1 px-3 py-4 pb-[calc(6.25rem+env(safe-area-inset-bottom))] sm:px-5 lg:px-6 sm:py-5 sm:pb-8 space-y-4">
           {isAdmin && legacyData && (
             <div className="mclm-card border-ink-accent/40 bg-ink-accent/10 px-4 py-3 text-xs text-ink-primary flex flex-wrap items-center justify-between gap-3">
               <span>
@@ -759,6 +818,7 @@ export const App: React.FC = () => {
                   tracks={data.tracks}
                   papers={data.papers}
                   surveys={data.surveys}
+                  theme={theme}
                   readOnly={!isAdmin}
                   selectedPaperId={selectedPaperId}
                   onSelectPaper={setSelectedPaperId}
@@ -840,6 +900,7 @@ export const App: React.FC = () => {
             data={data}
             libraryCount={libraryDocs.length}
             draftCount={drafts.length}
+            theme={theme}
             lastSyncedAt={lastSyncedAt}
             onRestoreData={handleRestoreData}
             onResetSeed={handleResetSeed}

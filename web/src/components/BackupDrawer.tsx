@@ -2,11 +2,14 @@ import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
+  BookMarked,
   CheckCircle2,
   Database,
   ExternalLink,
   FileJson,
+  FlaskConical,
   FolderGit2,
+  FolderKanban,
   Globe,
   HardDrive,
   RotateCcw,
@@ -14,7 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { WorkspaceData } from '../types';
+import type { ThemeMode, WorkspaceData } from '../types';
 import { formatDateTime } from '../utils/helpers';
 import {
   buildJsonBackup,
@@ -25,7 +28,7 @@ import {
 } from '../storage/backup';
 import { ConfirmDeleteButton, DownloadMenuButton } from './ui/ActionDialogs';
 import { MagneticButton, SPRING_FLUID } from './ui/MotionPrimitives';
-import { LiveStatusDot } from './ui/ObsidianPrimitives';
+import { AnimatedCounter, LiveStatusDot } from './ui/ObsidianPrimitives';
 
 interface BackupDrawerProps {
   open: boolean;
@@ -33,6 +36,7 @@ interface BackupDrawerProps {
   data: WorkspaceData;
   libraryCount: number;
   draftCount: number;
+  theme: ThemeMode;
   lastSyncedAt: string | null;
   onRestoreData: (next: WorkspaceData) => Promise<void>;
   onResetSeed: () => Promise<void>;
@@ -47,6 +51,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
   data,
   libraryCount,
   draftCount,
+  theme,
   lastSyncedAt,
   onRestoreData,
   onResetSeed,
@@ -57,6 +62,15 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
   const [busy, setBusy] = useState(false);
 
   const stamp = new Date().toISOString().slice(0, 10);
+  const activeTracksCount = data.tracks.filter((t) => t.isActive).length;
+  const submittedCount = data.papers.filter((p) => p.status === 'Submitted').length;
+  const summarizedCount = data.surveys.filter((s) => s.status === 'Summarized').length;
+  const totalBenchmarkRuns = data.papers.reduce(
+    (acc, p) => acc + (p.benchmark?.runs?.length || 0),
+    0
+  );
+  const themeLabel =
+    theme === 'eink' ? 'Dark E-Ink Paper' : theme === 'dark' ? 'Studio Dark' : 'General Light';
 
   const handleExportJson = () => {
     try {
@@ -156,7 +170,8 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex justify-end bg-black/68 backdrop-blur-md"
+          style={{ backgroundColor: 'var(--ink-scrim)' }}
+          className="fixed inset-0 z-50 flex justify-end backdrop-blur-md"
         >
           <motion.div
             initial={{ x: '100%' }}
@@ -164,9 +179,13 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
             exit={{ x: '100%' }}
             transition={SPRING_FLUID}
             onClick={(e) => e.stopPropagation()}
-            className="mclm-liquid-glass flex h-full w-full max-w-md flex-col border-l border-white/10 shadow-[0_0_80px_rgba(0,0,0,0.85)]"
+            style={{
+              backgroundColor: 'var(--ink-popover-bg)',
+              boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
+            }}
+            className="flex h-full w-full max-w-md flex-col border-l border-ink-border"
           >
-            <div className="flex items-center justify-between border-b border-white/[0.06] bg-ink-base/70 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-ink-border bg-ink-base/80 px-5 py-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-ink-accent/35 bg-ink-accent/12 text-ink-accent">
                   <Database className="h-4.5 w-4.5" />
@@ -176,7 +195,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     The Skrewer
                   </h2>
                   <p className="font-mono text-[10px] text-ink-secondary">
-                    Project McLM v3.0 · Obsidian Ink Vault
+                    Project McLM v3.0 · Control &amp; Backup Vault
                   </p>
                 </div>
               </div>
@@ -184,7 +203,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close The Skrewer"
-                className="rounded-lg p-1.5 text-ink-secondary hover:bg-white/[0.06] hover:text-ink-primary"
+                className="rounded-lg p-1.5 text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -192,10 +211,10 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               {/* GitHub Repository Card */}
-              <div className="mclm-card border-ink-accent/30 bg-ink-accent/[0.05] p-4 space-y-3">
+              <div className="mclm-card border-ink-accent/30 bg-ink-accent/5 p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink-accent text-ink-void">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink-accent text-ink-accent-contrast">
                       <FolderGit2 className="h-4 w-4" />
                     </div>
                     <div>
@@ -236,7 +255,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     href={LIVE_SITE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-ink-elevated px-3 py-2 text-xs font-semibold text-ink-primary hover:border-ink-accent/50 hover:text-ink-accent"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-ink-border bg-ink-elevated px-3 py-2 text-xs font-semibold text-ink-primary hover:border-ink-accent/50 hover:text-ink-accent"
                   >
                     <Globe className="h-3.5 w-3.5" />
                     <span>Live Portal</span>
@@ -244,39 +263,97 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Workspace Snapshot */}
+              {/* Workspace Stats & Snapshot (Moved from Research View) */}
               <div className="mclm-card bg-ink-base/75 p-4 space-y-3">
                 <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   <span className="inline-flex items-center gap-1.5">
                     <HardDrive className="h-3.5 w-3.5 text-ink-accent" />
-                    Workspace Snapshot
+                    Workspace Stats &amp; Snapshot
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] normal-case text-ink-success">
                     <LiveStatusDot color="success" /> Active Sync
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 font-mono text-xs">
-                  {[
-                    { label: 'Tracks', value: data.tracks.length },
-                    { label: 'Papers', value: data.papers.length },
-                    { label: 'Surveys', value: data.surveys.length },
-                    { label: 'Library', value: libraryCount },
-                    { label: 'Drafts', value: draftCount },
-                    { label: 'Theme', value: 'Ink' },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className="rounded-xl border border-white/[0.06] bg-ink-elevated/90 p-2.5"
-                    >
-                      <div className="text-ink-tertiary text-[10px]">{item.label}</div>
-                      <div className="text-base font-bold text-ink-primary tabular-nums">
-                        {item.value}
-                      </div>
+
+                {/* Primary KPI Grid moved from Research */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-3 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-ink-tertiary">
+                      <span>Active Tracks</span>
+                      <FolderKanban className="h-3.5 w-3.5 text-ink-accent" />
                     </div>
-                  ))}
+                    <div className="font-heading text-xl font-bold text-ink-primary">
+                      <AnimatedCounter value={data.tracks.length} />
+                    </div>
+                    <div className="text-[11px] text-ink-secondary">
+                      {activeTracksCount} highlighted
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-3 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-ink-tertiary">
+                      <span>Tracked Papers</span>
+                      <FlaskConical className="h-3.5 w-3.5 text-ink-success" />
+                    </div>
+                    <div className="font-heading text-xl font-bold text-ink-primary">
+                      <AnimatedCounter value={data.papers.length} />
+                    </div>
+                    <div className="text-[11px] text-ink-secondary">
+                      {submittedCount} submitted
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-3 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-ink-tertiary">
+                      <span>Survey Collection</span>
+                      <BookMarked className="h-3.5 w-3.5 text-ink-warning" />
+                    </div>
+                    <div className="font-heading text-xl font-bold text-ink-primary">
+                      <AnimatedCounter value={data.surveys.length} />
+                    </div>
+                    <div className="text-[11px] text-ink-secondary">
+                      {summarizedCount} summarized
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-3 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-ink-tertiary">
+                      <span>Benchmark Runs</span>
+                      <Sparkles className="h-3.5 w-3.5 text-ink-danger" />
+                    </div>
+                    <div className="font-heading text-xl font-bold text-ink-primary">
+                      <AnimatedCounter value={totalBenchmarkRuns} />
+                    </div>
+                    <div className="text-[11px] text-ink-secondary">
+                      Across all papers
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] font-mono text-[10px] text-ink-tertiary">
-                  <span>Palette: Obsidian Ink</span>
+
+                {/* Secondary Counts */}
+                <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-2.5">
+                    <div className="text-ink-tertiary text-[10px]">Library</div>
+                    <div className="text-base font-bold text-ink-primary tabular-nums">
+                      {libraryCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-2.5">
+                    <div className="text-ink-tertiary text-[10px]">Drafts</div>
+                    <div className="text-base font-bold text-ink-primary tabular-nums">
+                      {draftCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-ink-border bg-ink-elevated p-2.5">
+                    <div className="text-ink-tertiary text-[10px]">Theme</div>
+                    <div className="text-[12px] font-bold text-ink-primary truncate pt-0.5">
+                      {theme === 'eink' ? 'E-Ink' : theme === 'dark' ? 'Dark' : 'Light'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-ink-border font-mono text-[10px] text-ink-tertiary">
+                  <span>Mode: {themeLabel}</span>
                   <span>
                     {lastSyncedAt ? `Synced ${formatDateTime(lastSyncedAt)}` : 'Pending sync'}
                   </span>
@@ -326,7 +403,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => jsonInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-ink-base px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-ink-accent/50 disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-ink-accent/50 disabled:opacity-50"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Import .json
@@ -335,7 +412,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => sqliteInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-ink-base px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-ink-accent/50 disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-ink-accent/50 disabled:opacity-50"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Import .sqlite
@@ -356,38 +433,6 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                   onChange={handleImportSqlite}
                   className="hidden"
                 />
-              </div>
-
-              {/* Stack Info Card */}
-              <div className="mclm-card bg-ink-base/60 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary">
-                  <Sparkles className="h-3.5 w-3.5 text-ink-accent" />
-                  <span>Stack &amp; v3.0 Obsidian Ink</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
-                  {[
-                    'Obsidian Ink',
-                    '24 UI Patterns',
-                    'React 19',
-                    'TypeScript',
-                    'Vite 6',
-                    'Tailwind',
-                    'Framer Motion',
-                    'GSAP',
-                    'Supabase RLS',
-                    'KaTeX',
-                    'pdf.js',
-                    'mammoth',
-                    'sql.js',
-                  ].map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-md border border-white/[0.08] bg-ink-elevated px-2 py-0.5 text-ink-secondary"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
               </div>
 
               {statusMsg && (

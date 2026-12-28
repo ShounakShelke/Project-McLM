@@ -15,7 +15,7 @@ import type { AppMode } from '../../types';
 gsap.registerPlugin(ScrollTrigger);
 
 /**
- * Global Obsidian Ink v3.0 Spring Physics Tokens
+ * Global Project McLM v3.0 Spring Physics Tokens
  * Strictly animates GPU-composited properties (transform, opacity, clip-path, filter).
  */
 export const SPRING_SNAPPY = {
@@ -161,8 +161,8 @@ export const ToggleSquash: React.FC<ToggleSquashProps> = ({
       <span
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors duration-200 ${
           checked
-            ? 'border-ink-accent/60 bg-ink-accent/25 shadow-[0_0_16px_rgba(99,140,255,0.28)]'
-            : 'border-white/12 bg-[#06070A]/80'
+            ? 'border-ink-accent/60 bg-ink-accent/25 shadow-[0_0_16px_var(--ink-accent-glow)]'
+            : 'border-ink-border bg-ink-base'
         }`}
       >
         <motion.span
@@ -175,7 +175,7 @@ export const ToggleSquash: React.FC<ToggleSquashProps> = ({
           whileTap={prefersReduced ? undefined : { scaleX: 1.25, scaleY: 0.85 }}
           transition={SPRING_SQUASH}
           className={`block h-4.5 w-4.5 rounded-full shadow-md transition-colors ${
-            checked ? 'bg-ink-accent' : 'bg-[#9BA3B5]'
+            checked ? 'bg-ink-accent' : 'bg-ink-secondary'
           }`}
           style={{ width: 18, height: 18 }}
         />
@@ -871,11 +871,11 @@ export const OriginAwarePopover: React.FC<OriginAwarePopoverProps> = ({
           }}
           style={{
             transformOrigin: computedOrigin,
-            backgroundColor: '#0B0D13',
+            backgroundColor: 'var(--ink-popover-bg)',
             backdropFilter: 'blur(24px) saturate(160%)',
             WebkitBackdropFilter: 'blur(24px) saturate(160%)',
             boxShadow:
-              'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 28px 72px rgba(0, 0, 0, 0.88)',
+              'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
           }}
           className={`z-[80] ${className}`}
         >
@@ -887,7 +887,7 @@ export const OriginAwarePopover: React.FC<OriginAwarePopoverProps> = ({
 };
 
 /**
- * Ref #19 — Skeleton Handoff Grid (zero CLS, shimmering Obsidian Ink placeholders)
+ * Ref #19 — Skeleton Handoff Grid (zero CLS, shimmering theme-adaptive placeholders)
  */
 export const WorkspaceSkeletonGrid: React.FC<{ count?: number }> = ({ count = 6 }) => (
   <motion.div

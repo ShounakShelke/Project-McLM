@@ -5,48 +5,57 @@
 @tailwind utilities;
 
 /* ============================================================================
- * PROJECT McLM v3.0 — "OBSIDIAN INK" SINGLE-THEME DESIGN SYSTEM
- * One ultra-refined Ink palette engineered for contrast, depth & 60-120fps.
+ * PROJECT McLM v3.0 — 3-THEME DESIGN SYSTEM
+ * Modes: General Light (:root) | Studio Dark (html.dark) | Dark E-Ink (html.eink)
  * ============================================================================ */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Canvas & Surfaces */
-  --ink-void: #06070A;
-  --ink-base: #0B0D13;
-  --ink-elevated: #12151F;
-  --ink-glass: rgba(18, 21, 31, 0.58);
-  --ink-glass-hover: rgba(28, 33, 48, 0.72);
+  /* Light Mode — General Light Theme */
+  --ink-void: #F6F7FA;
+  --ink-base: #EEF0F5;
+  --ink-elevated: #FFFFFF;
+  --ink-glass: rgba(255, 255, 255, 0.78);
+  --ink-glass-hover: rgba(255, 255, 255, 0.94);
+  --ink-popover-bg: rgba(255, 255, 255, 0.98);
+  --ink-input-bg: rgba(246, 247, 250, 0.92);
+  --ink-chrome-bg: rgba(238, 240, 245, 0.85);
+  --ink-scrim: rgba(15, 23, 42, 0.42);
+  --ink-card-shadow: 0 8px 26px rgba(15, 23, 42, 0.06);
+  --ink-glass-shadow: 0 12px 34px rgba(15, 23, 42, 0.08);
+  --ink-popover-shadow: 0 22px 58px rgba(15, 23, 42, 0.16);
 
   /* Borders & Hairlines */
-  --ink-border-subtle: rgba(255, 255, 255, 0.06);
-  --ink-border-specular: rgba(255, 255, 255, 0.16);
-  --ink-border-active: rgba(124, 156, 255, 0.45);
+  --ink-border-subtle: rgba(15, 23, 42, 0.09);
+  --ink-border-specular: rgba(255, 255, 255, 0.92);
+  --ink-border-active: rgba(183, 32, 46, 0.45);
 
   /* Typography */
-  --ink-text-primary: #F4F6FB;
-  --ink-text-secondary: #9BA3B5;
-  --ink-text-tertiary: #5D6578;
+  --ink-text-primary: #111827;
+  --ink-text-secondary: #4B5563;
+  --ink-text-tertiary: #6B7280;
 
   /* Accents & Glows */
-  --ink-accent: #638CFF;
-  --ink-accent-glow: rgba(99, 140, 255, 0.28);
-  --ink-success: #34D399;
-  --ink-warning: #FBBF24;
-  --ink-danger: #FB7185;
+  --ink-accent: #B7202E;
+  --ink-accent-hover: #9F1B28;
+  --ink-accent-contrast: #FFFFFF;
+  --ink-accent-glow: rgba(183, 32, 46, 0.22);
+  --ink-success: #047857;
+  --ink-warning: #B45309;
+  --ink-danger: #DC2626;
+  --grid-line: rgba(15, 23, 42, 0.045);
+  --hero-radial: rgba(183, 32, 46, 0.08);
+  --kbd-bg: rgba(15, 23, 42, 0.05);
+  --kbd-border: rgba(15, 23, 42, 0.14);
+  --skeleton-bg: rgba(15, 23, 42, 0.065);
+  --skeleton-sheen: rgba(255, 255, 255, 0.65);
 
   /* Radii & Z-Layers */
   --ink-radius-sm: 0.5rem;
   --ink-radius-md: 0.75rem;
   --ink-radius-lg: 0.875rem;
   --ink-radius-xl: 1.125rem;
-  --ink-z-canvas: 0;
-  --ink-z-sticky: 30;
-  --ink-z-popover: 60;
-  --ink-z-dock: 40;
-  --ink-z-modal: 90;
-  --ink-z-palette: 110;
 
   /* Semantic Aliases */
   --bg-canvas: var(--ink-void);
@@ -58,16 +67,101 @@
   --color-positive: var(--ink-success);
   --text-primary: var(--ink-text-primary);
   --text-muted: var(--ink-text-secondary);
+  --primary-soft: rgba(183, 32, 46, 0.1);
+  --accent-soft: rgba(220, 38, 38, 0.08);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  /* Dark Mode — Studio Dark Theme */
+  --ink-void: #06070A;
+  --ink-base: #0B0D13;
+  --ink-elevated: #12151F;
+  --ink-glass: rgba(18, 21, 31, 0.66);
+  --ink-glass-hover: rgba(28, 33, 48, 0.82);
+  --ink-popover-bg: #0B0D13;
+  --ink-input-bg: rgba(6, 7, 10, 0.78);
+  --ink-chrome-bg: rgba(11, 13, 19, 0.88);
+  --ink-scrim: rgba(0, 0, 0, 0.7);
+  --ink-card-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+  --ink-glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.44);
+  --ink-popover-shadow: 0 28px 72px rgba(0, 0, 0, 0.88);
+
+  --ink-border-subtle: rgba(255, 255, 255, 0.08);
+  --ink-border-specular: rgba(255, 255, 255, 0.16);
+  --ink-border-active: rgba(124, 156, 255, 0.48);
+
+  --ink-text-primary: #F4F6FB;
+  --ink-text-secondary: #9BA3B5;
+  --ink-text-tertiary: #667085;
+
+  --ink-accent: #638CFF;
+  --ink-accent-hover: #7498FF;
+  --ink-accent-contrast: #06070A;
+  --ink-accent-glow: rgba(99, 140, 255, 0.28);
+  --ink-success: #34D399;
+  --ink-warning: #FBBF24;
+  --ink-danger: #FB7185;
   --grid-line: rgba(244, 246, 251, 0.032);
+  --hero-radial: rgba(99, 140, 255, 0.12);
+  --kbd-bg: rgba(255, 255, 255, 0.055);
+  --kbd-border: rgba(255, 255, 255, 0.13);
+  --skeleton-bg: rgba(255, 255, 255, 0.045);
+  --skeleton-sheen: rgba(155, 163, 181, 0.14);
+
   --primary-soft: rgba(99, 140, 255, 0.14);
   --accent-soft: rgba(251, 113, 133, 0.12);
+}
+
+html.eink {
+  color-scheme: dark;
+
+  /* Dark E-Ink Paper Mode — Matte Charcoal & Warm Parchment */
+  --ink-void: #141413;
+  --ink-base: #1A1A18;
+  --ink-elevated: #21201E;
+  --ink-glass: rgba(28, 28, 26, 0.86);
+  --ink-glass-hover: rgba(38, 37, 34, 0.94);
+  --ink-popover-bg: #1C1C1A;
+  --ink-input-bg: rgba(20, 20, 19, 0.9);
+  --ink-chrome-bg: rgba(26, 26, 24, 0.9);
+  --ink-scrim: rgba(10, 10, 9, 0.72);
+  --ink-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --ink-glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --ink-popover-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+
+  --ink-border-subtle: rgba(235, 230, 220, 0.12);
+  --ink-border-specular: rgba(235, 230, 220, 0.14);
+  --ink-border-active: rgba(217, 212, 200, 0.48);
+
+  --ink-text-primary: #EBE6DC;
+  --ink-text-secondary: #ACA79B;
+  --ink-text-tertiary: #847F75;
+
+  --ink-accent: #D9D4C8;
+  --ink-accent-hover: #E8E3D9;
+  --ink-accent-contrast: #141413;
+  --ink-accent-glow: rgba(217, 212, 200, 0.22);
+  --ink-success: #8FB39B;
+  --ink-warning: #C7926A;
+  --ink-danger: #D98276;
+  --grid-line: rgba(235, 230, 220, 0.042);
+  --hero-radial: rgba(199, 146, 106, 0.07);
+  --kbd-bg: rgba(235, 230, 220, 0.06);
+  --kbd-border: rgba(235, 230, 220, 0.16);
+  --skeleton-bg: rgba(235, 230, 220, 0.055);
+  --skeleton-sheen: rgba(235, 230, 220, 0.1);
+
+  --primary-soft: rgba(217, 212, 200, 0.12);
+  --accent-soft: rgba(199, 146, 106, 0.14);
 }
 
 @layer base {
   html {
     background-color: var(--ink-void);
     color: var(--ink-text-primary);
-    font-size: 103%;
+    font-size: 105%;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
@@ -78,10 +172,10 @@
     color: var(--ink-text-primary);
     font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -18%, rgba(99, 140, 255, 0.12), transparent 65%),
+      radial-gradient(ellipse 80% 50% at 50% -18%, var(--hero-radial), transparent 65%),
       linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
       linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-    background-size: 100% 100%, 32px 32px, 32px 32px;
+    background-size: 100% 100%, 30px 30px, 30px 30px;
     background-attachment: fixed;
     min-height: 100vh;
     min-height: 100dvh;
@@ -89,6 +183,15 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  html.eink body {
+    background-image:
+      radial-gradient(rgba(235, 230, 220, 0.04) 1px, transparent 1px),
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 6px 6px, 28px 28px, 28px 28px;
   }
 
   button, a {
@@ -116,44 +219,47 @@
   }
 
   ::selection {
-    background: rgba(99, 140, 255, 0.34);
+    background: var(--ink-accent-glow);
     color: var(--ink-text-primary);
   }
 }
 
 /* ============================================================================
- * Obsidian Ink Surfaces & 24-Reference Micro-Interaction Styles
+ * Surfaces & Micro-Interaction Utilities (Theme-Adaptive)
  * ============================================================================ */
 
-/* Elevated Surface Card (coss.com/ui minimalist anatomy) */
 .mclm-card {
   background-color: var(--ink-elevated);
   border: 1px solid var(--ink-border-subtle);
   border-radius: var(--ink-radius-lg);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 10px 30px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 var(--ink-border-specular),
+    var(--ink-card-shadow);
 }
 
-/* Ref #24 — Liquid Glass */
 .mclm-liquid-glass {
   background: var(--ink-glass);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border-color: var(--ink-border-subtle);
   box-shadow:
     inset 0 1px 0 var(--ink-border-specular),
-    0 12px 36px rgba(0, 0, 0, 0.44);
+    var(--ink-glass-shadow);
+}
+
+html.eink .mclm-liquid-glass {
+  backdrop-filter: blur(10px) saturate(95%);
+  -webkit-backdrop-filter: blur(10px) saturate(95%);
 }
 
 .mclm-liquid-glass-interactive {
   background: var(--ink-glass);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--ink-border-subtle);
   box-shadow:
     inset 0 1px 0 var(--ink-border-specular),
-    0 12px 36px rgba(0, 0, 0, 0.42);
+    var(--ink-glass-shadow);
   transition:
     background-color 180ms ease,
     border-color 180ms ease,
@@ -164,27 +270,25 @@
   background: var(--ink-glass-hover);
   border-color: var(--ink-border-active);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 14px 40px rgba(0, 0, 0, 0.5),
-    0 0 24px rgba(99, 140, 255, 0.12);
+    inset 0 1px 0 var(--ink-border-specular),
+    0 14px 38px rgba(0, 0, 0, 0.14),
+    0 0 20px var(--ink-accent-glow);
 }
 
-/* Subtle tactile noise layer (cult-ui.com dock & panels) */
 .ink-noise::before {
   content: '';
   pointer-events: none;
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  opacity: 0.038;
+  opacity: 0.032;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   mix-blend-mode: overlay;
 }
 
-/* Inputs */
 .mclm-input {
-  background-color: rgba(6, 7, 10, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background-color: var(--ink-input-bg);
+  border: 1px solid var(--ink-border-subtle);
   color: var(--ink-text-primary);
   border-radius: var(--ink-radius-sm);
   transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
@@ -195,35 +299,32 @@
 }
 
 .mclm-input:hover {
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: var(--ink-border-active);
 }
 
 .mclm-input:focus {
   outline: none;
-  background-color: rgba(11, 13, 19, 0.92);
   border-color: var(--ink-accent);
-  box-shadow: 0 0 0 3px rgba(99, 140, 255, 0.18);
+  box-shadow: 0 0 0 3px var(--ink-accent-glow);
 }
 
-/* Primary Electric Cobalt button helper */
 .ink-btn-primary {
-  background: linear-gradient(180deg, #7498FF 0%, #5882F5 100%);
-  color: #06070A;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: linear-gradient(180deg, var(--ink-accent-hover) 0%, var(--ink-accent) 100%);
+  color: var(--ink-accent-contrast);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 6px 20px rgba(99, 140, 255, 0.26);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 20px var(--ink-accent-glow);
   transition: transform 140ms ease, box-shadow 180ms ease, filter 180ms ease;
 }
 
 .ink-btn-primary:hover:not(:disabled) {
   filter: brightness(1.06);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 8px 26px rgba(99, 140, 255, 0.36);
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 8px 26px var(--ink-accent-glow);
 }
 
-/* Ref #5 — spell.sh keyboard cap badge */
 .ink-kbd {
   display: inline-flex;
   align-items: center;
@@ -232,9 +333,8 @@
   height: 1.25rem;
   padding: 0 0.32rem;
   border-radius: 0.35rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--kbd-border);
+  background: var(--kbd-bg);
   color: var(--ink-text-secondary);
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.625rem;
@@ -242,7 +342,6 @@
   line-height: 1;
 }
 
-/* Ref #10 — magicui.design Shimmer CTA sweep */
 @keyframes ink-shimmer {
   0% {
     transform: translateX(-140%) skewX(-18deg);
@@ -261,14 +360,13 @@
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(255, 255, 255, 0.34),
+    rgba(255, 255, 255, 0.3),
     transparent
   );
   transform: translateX(-140%) skewX(-18deg);
   animation: ink-shimmer 3.8s ease-in-out infinite;
 }
 
-/* Ref #10 — magicui.design Border Beam */
 @keyframes ink-border-beam {
   0% {
     transform: rotate(0deg);
@@ -304,15 +402,14 @@
   background: conic-gradient(
     from 0deg,
     transparent 0deg 260deg,
-    rgba(99, 140, 255, 0.16) 295deg,
-    rgba(124, 156, 255, 0.92) 330deg,
-    rgba(52, 211, 153, 0.6) 352deg,
+    var(--ink-accent-glow) 295deg,
+    var(--ink-accent) 330deg,
+    var(--ink-success) 352deg,
     transparent 360deg
   );
   animation: ink-border-beam 8s linear infinite;
 }
 
-/* Ref #3 — orbui.dev Ambient Drifting Orbs */
 @keyframes ink-orb-float-a {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -341,7 +438,6 @@
   will-change: transform;
 }
 
-/* Ref #19 — Skeleton shimmer */
 @keyframes ink-skeleton-sweep {
   0% {
     transform: translateX(-100%);
@@ -354,7 +450,7 @@
 .ink-skeleton {
   position: relative;
   overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.045);
+  background-color: var(--skeleton-bg);
 }
 
 .ink-skeleton::after {
@@ -364,13 +460,12 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(155, 163, 181, 0.12) 50%,
+    var(--skeleton-sheen) 50%,
     transparent 100%
   );
   animation: ink-skeleton-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Ref #7 — hover.dev directional sheen */
 .ink-hover-slide {
   position: relative;
   overflow: hidden;
@@ -383,7 +478,7 @@
   background: linear-gradient(
     120deg,
     transparent 0%,
-    rgba(99, 140, 255, 0.14) 50%,
+    var(--ink-accent-glow) 50%,
     transparent 100%
   );
   transform: translateX(-110%);
@@ -395,7 +490,6 @@
   transform: translateX(110%);
 }
 
-/* Ref #11 — Live pulsing status dot */
 @keyframes ink-pulse-dot {
   0%, 100% {
     opacity: 1;
@@ -411,7 +505,6 @@
   animation: ink-pulse-dot 2.2s ease-in-out infinite;
 }
 
-/* Reduced motion protection */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -429,7 +522,6 @@
   }
 }
 
-/* Custom thin scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -438,16 +530,16 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--ink-border-subtle);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(124, 156, 255, 0.35);
+  background: var(--ink-border-active);
 }
 
 /* ============================================================================
  * Discrete A4 Pages with Authentic Desk Gaps & IEEE/Springer Typography
- * (Paper sheets ALWAYS stay crisp white print paper inside the Obsidian Ink desk)
+ * (Paper sheets ALWAYS stay crisp white print paper across all 3 themes)
  * ============================================================================ */
 .mclm-a4-page {
   position: relative;
@@ -458,8 +550,8 @@
   color: #111827 !important;
   font-family: 'Times New Roman', Times, Georgia, serif;
   line-height: 1.42;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), 0 4px 12px rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.24), 0 3px 10px rgba(15, 23, 42, 0.14);
+  border: 1px solid #cbd5e1;
   border-radius: 3px;
   overflow: hidden;
 }
@@ -690,7 +782,13 @@
 }
 
 .mclm-a4-desk {
+  background: radial-gradient(circle at top, rgba(148, 163, 184, 0.14), transparent 65%), #dde2e9;
+}
+html.dark .mclm-a4-desk {
   background: radial-gradient(circle at top, rgba(99, 140, 255, 0.08), transparent 65%), #07090E;
+}
+html.eink .mclm-a4-desk {
+  background: radial-gradient(circle at top, rgba(217, 212, 200, 0.06), transparent 65%), #141413;
 }
 .mclm-paper-sheet {
   position: relative;
@@ -702,8 +800,8 @@
   width: 794px;
   min-height: 1123px;
   padding: 56px 58px 64px 58px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), 0 4px 12px rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.24), 0 2px 8px rgba(15, 23, 42, 0.14);
+  border: 1px solid #cbd5e1;
   border-radius: 3px;
   background-image: repeating-linear-gradient(
     to bottom,

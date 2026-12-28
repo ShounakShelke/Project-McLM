@@ -871,7 +871,7 @@ export const OverleafStudioView: React.FC<OverleafStudioViewProps> = ({
       {studioView === 'home' ? (
         /* ============ DEDICATED LM-STUDIO HOME PAGE ============ */
         <div className="space-y-6">
-          <section className="mclm-liquid-glass ink-noise relative overflow-hidden rounded-2xl border border-white/10 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+          <section className="mclm-liquid-glass ink-noise relative overflow-hidden rounded-2xl border border-ink-border p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
             <div aria-hidden="true" className="ink-border-beam-ring" />
             <div className="relative z-10 space-y-1.5 max-w-2xl">
               <div className="flex flex-wrap items-center gap-2">

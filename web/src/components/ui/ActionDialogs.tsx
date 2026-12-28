@@ -6,9 +6,13 @@ import {
   ArrowLeft,
   Check,
   Download,
+  Moon,
+  Snowflake,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react';
+import type { ThemeMode } from '../../types';
 import {
   HoldToConfirmButton,
   MagneticButton,
@@ -18,7 +22,87 @@ import {
 } from './MotionPrimitives';
 
 /**
- * 1. Confirm Delete Button + Obsidian Ink Liquid Glass Popup Modal with Hold-to-Confirm (800ms)
+ * 0. Three-State Animated Theme Cycle Button (Exact v2.1 symbols):
+ *    Light (Sun) -> Dark (Moon) -> Dark E-Ink Paper (rotating Snowflake winter icon)
+ */
+interface ThemeCycleButtonProps {
+  theme: ThemeMode;
+  onToggle: () => void;
+  showLabel?: boolean;
+  className?: string;
+}
+
+export const ThemeCycleButton: React.FC<ThemeCycleButtonProps> = ({
+  theme,
+  onToggle,
+  showLabel = true,
+  className = '',
+}) => {
+  const nextLabel =
+    theme === 'light'
+      ? 'Switch to Studio Dark Theme'
+      : theme === 'dark'
+        ? 'Switch to Dark E-Ink Paper Mode'
+        : 'Switch to General Light Theme';
+
+  return (
+    <ToggleSquashButton
+      onClick={onToggle}
+      title={nextLabel}
+      aria-label={`Theme: ${theme}. ${nextLabel}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl border border-ink-border bg-ink-elevated text-ink-primary transition hover:border-ink-accent/60 hover:text-ink-accent ${className}`}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        {theme === 'light' ? (
+          <motion.span
+            key="theme-sun"
+            initial={{ rotate: -65, scale: 0.65, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: 65, scale: 0.65, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+            className="inline-flex items-center gap-1.5"
+          >
+            <Sun className="h-4 w-4 text-ink-accent" />
+            {showLabel && <span className="hidden md:inline font-semibold">Light</span>}
+          </motion.span>
+        ) : theme === 'dark' ? (
+          <motion.span
+            key="theme-moon"
+            initial={{ rotate: 45, scale: 0.65, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: -45, scale: 0.65, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+            className="inline-flex items-center gap-1.5"
+          >
+            <Moon className="h-4 w-4 text-ink-accent" />
+            {showLabel && <span className="hidden md:inline font-semibold">Dark</span>}
+          </motion.span>
+        ) : (
+          <motion.span
+            key="theme-eink"
+            initial={{ rotate: -120, scale: 0.55, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: 120, scale: 0.55, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+            className="inline-flex items-center gap-1.5"
+          >
+            <motion.span
+              animate={{ rotate: [0, 360] }}
+              transition={{ duration: 16, repeat: Infinity, ease: 'linear' }}
+              className="inline-flex"
+            >
+              <Snowflake className="h-4 w-4 text-ink-accent" />
+            </motion.span>
+            {showLabel && <span className="hidden md:inline font-semibold">E-Ink</span>}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </ToggleSquashButton>
+  );
+};
+
+/**
+ * 1. Confirm Delete Button + Liquid Glass Popup Modal with Hold-to-Confirm (800ms)
  */
 interface ConfirmDeleteButtonProps {
   itemTitle: string;
@@ -80,7 +164,8 @@ export const ConfirmDeleteButton: React.FC<ConfirmDeleteButtonProps> = ({
                   e.stopPropagation();
                   setOpen(false);
                 }}
-                className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+                style={{ backgroundColor: 'var(--ink-scrim)' }}
+                className="fixed inset-0 z-[90] flex items-center justify-center p-4 backdrop-blur-md"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Confirm delete ${itemType}`}
@@ -91,7 +176,11 @@ export const ConfirmDeleteButton: React.FC<ConfirmDeleteButtonProps> = ({
                   exit={{ opacity: 0, scale: 0.95, y: 8 }}
                   transition={SPRING_SNAPPY}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl p-5 space-y-4 shadow-[0_32px_90px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                  style={{
+                    backgroundColor: 'var(--ink-popover-bg)',
+                    boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
+                  }}
+                  className="w-full max-w-md rounded-2xl border border-ink-border p-5 space-y-4"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
@@ -123,11 +212,11 @@ export const ConfirmDeleteButton: React.FC<ConfirmDeleteButtonProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/[0.06]">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-ink-border">
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
-                      className="rounded-xl border border-white/[0.09] bg-ink-elevated px-3.5 py-2 text-xs font-semibold text-ink-primary hover:border-white/20"
+                      className="rounded-xl border border-ink-border bg-ink-base px-3.5 py-2 text-xs font-semibold text-ink-primary hover:border-ink-accent/60"
                     >
                       Cancel
                     </button>
@@ -253,7 +342,7 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
           origin.includes('right') ? 'right-0' : 'left-0'
         } ${
           origin.includes('top') ? 'top-full mt-2' : 'bottom-full mb-2'
-        } w-64 rounded-2xl border border-white/10 p-2 shadow-[0_24px_60px_rgba(0,0,0,0.65)]`}
+        } w-64 rounded-2xl border border-ink-border p-2`}
       >
         <AnimatePresence mode="wait" initial={false}>
           {!selected ? (
@@ -265,7 +354,7 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
               transition={{ duration: 0.14 }}
               className="space-y-1"
             >
-              <div className="px-2 py-1 flex items-center justify-between border-b border-white/[0.06] mb-1">
+              <div className="px-2 py-1 flex items-center justify-between border-b border-ink-border mb-1">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                   Choose file type
                 </span>
@@ -284,7 +373,7 @@ export const DownloadMenuButton: React.FC<DownloadMenuButtonProps> = ({
                   type="button"
                   role="menuitem"
                   onClick={() => setSelectedId(opt.id)}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.06]"
+                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-ink-base"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-ink-primary">{opt.label}</div>

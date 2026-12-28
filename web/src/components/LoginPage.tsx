@@ -13,9 +13,10 @@ import {
   User,
 } from 'lucide-react';
 import { supabase } from '../storage/supabaseClient';
-import type { SessionRole } from '../types';
+import type { SessionRole, ThemeMode } from '../types';
 import { InstallAppButton } from './InstallAppButton';
 import { McLMLogo } from './McLMLogo';
+import { ThemeCycleButton } from './ui/ActionDialogs';
 import {
   AmbientInkOrbs,
   MagneticButton,
@@ -29,10 +30,16 @@ import {
 } from './ui/ObsidianPrimitives';
 
 interface LoginPageProps {
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onAuthenticate: (role: SessionRole) => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({
+  theme,
+  onToggleTheme,
+  onAuthenticate,
+}) => {
   const [selectedProfile, setSelectedProfile] = useState<'shounak' | 'guest'>('shounak');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,17 +99,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
 
       {/* Top Chrome Bar */}
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
-        <div className="mclm-liquid-glass inline-flex items-center gap-2 rounded-full border border-white/[0.08] px-3.5 py-1.5 font-mono text-[11px] font-semibold text-ink-secondary">
+        <div className="mclm-liquid-glass inline-flex items-center gap-2 rounded-full border border-ink-border px-4 py-1.5 font-mono text-xs font-semibold text-ink-secondary">
           <LiveStatusDot color="accent" />
           <span>Project McLM · v3.0</span>
-          <span className="text-ink-tertiary">· Obsidian Ink</span>
         </div>
         <div className="flex items-center gap-2">
           <InstallAppButton />
+          <ThemeCycleButton
+            theme={theme}
+            onToggle={onToggleTheme}
+            showLabel={false}
+            className="h-10 w-10"
+          />
         </div>
       </div>
 
-      {/* Main Centered Hero App-Frame (upscayl.org) */}
+      {/* Main Centered Hero App-Frame */}
       <main className="mx-auto my-8 w-full max-w-4xl space-y-6">
         <div className="text-center space-y-2.5">
           <div className="flex justify-center">
@@ -110,7 +122,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
           </div>
           <KineticText
             as="h1"
-            text="Research Workspace, Refined in Ink."
+            text="Project McLM v3.0"
             className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink-primary"
           />
           <p className="mx-auto max-w-xl text-xs sm:text-sm leading-relaxed text-ink-secondary">
@@ -131,11 +143,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
                 aria-pressed={selectedProfile === 'shounak'}
                 className={`flex items-start gap-3.5 rounded-2xl border p-4 text-left transition ${
                   selectedProfile === 'shounak'
-                    ? 'border-ink-accent/60 bg-ink-accent/[0.08] ring-1 ring-ink-accent/35 shadow-[0_0_26px_rgba(99,140,255,0.14)]'
-                    : 'border-white/[0.07] bg-ink-base/60 hover:border-white/20'
+                    ? 'border-ink-accent/60 bg-ink-accent/10 ring-1 ring-ink-accent/35'
+                    : 'border-ink-border bg-ink-base/60 hover:border-ink-accent/40'
                 }`}
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ink-accent text-ink-void font-heading text-sm font-extrabold shadow-[0_0_18px_rgba(99,140,255,0.4)]">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ink-accent text-ink-accent-contrast font-heading text-sm font-extrabold shadow-sm">
                   SS
                 </div>
                 <div className="min-w-0 flex-1">
@@ -161,11 +173,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
                 aria-pressed={selectedProfile === 'guest'}
                 className={`flex items-start gap-3.5 rounded-2xl border p-4 text-left transition ${
                   selectedProfile === 'guest'
-                    ? 'border-ink-accent/60 bg-ink-accent/[0.08] ring-1 ring-ink-accent/35 shadow-[0_0_26px_rgba(99,140,255,0.14)]'
-                    : 'border-white/[0.07] bg-ink-base/60 hover:border-white/20'
+                    ? 'border-ink-accent/60 bg-ink-accent/10 ring-1 ring-ink-accent/35'
+                    : 'border-ink-border bg-ink-base/60 hover:border-ink-accent/40'
                 }`}
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-ink-elevated text-ink-secondary">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ink-border bg-ink-elevated text-ink-secondary">
                   <User className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -173,7 +185,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
                     <span className="font-heading text-sm font-bold text-ink-primary">
                       Guest
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-ink-border bg-ink-base px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">
                       Read-Only
                     </span>
                   </div>
@@ -188,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
             {selectedProfile === 'shounak' ? (
               <form
                 onSubmit={handleAdminSubmit}
-                className="rounded-2xl border border-white/[0.07] bg-[#06070A]/65 p-5 space-y-4"
+                className="rounded-2xl border border-ink-border bg-ink-base/75 p-5 space-y-4"
               >
                 <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
                   <Lock className="h-3.5 w-3.5 text-ink-accent" />
@@ -254,7 +266,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
                 </div>
               </form>
             ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#06070A]/65 p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-ink-border bg-ink-base/75 p-5">
                 <div className="space-y-1">
                   <div className="text-xs font-semibold text-ink-primary">
                     Guest Session (Read-Only)
@@ -278,7 +290,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
           </div>
         </HeroAppFrame>
 
-        {/* Ref #2 — awesmos.com Mini Bento Capability Strip */}
+        {/* Mini Bento Capability Strip */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <BentoCard
             label="Research"
@@ -313,7 +325,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticate }) => {
 
       {/* Footer */}
       <footer className="text-center font-mono text-[11px] text-ink-tertiary">
-        Project McLM v3.0 · Obsidian Ink · Made with{' '}
+        Project McLM v3.0 · Made with{' '}
         <Heart className="inline h-3 w-3 fill-ink-danger text-ink-danger align-text-bottom" /> by
         Shounak Shelke
       </footer>

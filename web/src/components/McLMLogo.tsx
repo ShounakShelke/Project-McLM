@@ -57,7 +57,7 @@ export const McLMLogo: React.FC<McLMLogoProps> = ({
           height="29"
           rx="2.5"
           fill="var(--ink-void)"
-          stroke="rgba(255,255,255,0.12)"
+          stroke="var(--ink-border-subtle)"
           strokeWidth="1"
         />
 

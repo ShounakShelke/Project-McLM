@@ -22,12 +22,14 @@ import type {
   BenchmarkRun,
   BenchmarkSuite,
   ImportedBenchmarkJson,
+  ThemeMode,
 } from '../types';
 import { fmtMetric, uid } from '../utils/helpers';
 
 interface BenchmarkDashboardProps {
   paperId: string;
   benchmark: BenchmarkSuite;
+  theme: ThemeMode;
   readOnly?: boolean;
   onUpdateBenchmark: (next: BenchmarkSuite) => Promise<void>;
 }
@@ -55,6 +57,7 @@ function parseNum(val: string): number | null {
 export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
   paperId,
   benchmark,
+  theme,
   readOnly = false,
   onUpdateBenchmark,
 }) => {
@@ -72,8 +75,13 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
   const runs = benchmark.runs || [];
 
   const palette = useMemo(
-    () => ['#638CFF', '#34D399', '#FBBF24', '#FB7185'],
-    []
+    () =>
+      theme === 'dark'
+        ? ['#638CFF', '#34D399', '#FBBF24', '#FB7185']
+        : theme === 'eink'
+          ? ['#D9D4C8', '#8FB39B', '#C7926A', '#9FA8B2']
+          : ['#B7202E', '#ED1C24', '#1F2937', '#D97706'],
+    [theme]
   );
 
   // Build Recharts grouped bar chart data: 1 category per metric, 1 bar per run
@@ -414,31 +422,46 @@ export const BenchmarkDashboard: React.FC<BenchmarkDashboardProps> = ({
               <BarChart data={chartData} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="rgba(255, 255, 255, 0.06)"
+                  stroke={
+                    theme === 'dark'
+                      ? 'rgba(255, 255, 255, 0.07)'
+                      : theme === 'eink'
+                        ? 'rgba(235, 230, 220, 0.12)'
+                        : '#E5E7EB'
+                  }
                 />
                 <XAxis
                   dataKey="metric"
-                  tick={{ fill: '#9BA3B5', fontSize: 12 }}
-                  axisLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }}
+                  tick={{
+                    fill: theme === 'dark' ? '#9BA3B5' : theme === 'eink' ? '#ACA79B' : '#4B5563',
+                    fontSize: 12,
+                  }}
                 />
                 <YAxis
                   domain={[0, 1]}
-                  tick={{ fill: '#9BA3B5', fontSize: 11 }}
-                  axisLine={{ stroke: 'rgba(255, 255, 255, 0.1)' }}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(99, 140, 255, 0.08)' }}
-                  contentStyle={{
-                    backgroundColor: 'rgba(18, 21, 31, 0.92)',
-                    borderColor: 'rgba(255, 255, 255, 0.14)',
-                    borderRadius: '0.75rem',
-                    fontSize: '12px',
-                    color: '#F4F6FB',
-                    backdropFilter: 'blur(16px)',
-                    boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
+                  tick={{
+                    fill: theme === 'dark' ? '#9BA3B5' : theme === 'eink' ? '#ACA79B' : '#4B5563',
+                    fontSize: 11,
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', color: '#9BA3B5' }} />
+                <Tooltip
+                  cursor={{ fill: 'var(--ink-accent-glow)' }}
+                  contentStyle={{
+                    backgroundColor:
+                      theme === 'dark' ? '#0B0D13' : theme === 'eink' ? '#1C1C1A' : '#FFFFFF',
+                    borderColor:
+                      theme === 'dark'
+                        ? 'rgba(255,255,255,0.14)'
+                        : theme === 'eink'
+                          ? 'rgba(235,230,220,0.2)'
+                          : '#E5E7EB',
+                    borderRadius: '0.75rem',
+                    fontSize: '12px',
+                    color:
+                      theme === 'dark' ? '#F4F6FB' : theme === 'eink' ? '#EBE6DC' : '#111827',
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
                 {runs.map((run, idx) => {
                   const key = run.name?.trim() || `Run ${idx + 1}`;
                   return (

@@ -19,6 +19,7 @@ import type {
   ExternalLink,
   Paper,
   PaperStatus,
+  ThemeMode,
   Track,
 } from '../types';
 import { formatDateTime, normalizeExternalUrl, uid } from '../utils/helpers';
@@ -31,6 +32,7 @@ import { TapPillGlide, TracingBeamSteps } from './ui/ObsidianPrimitives';
 interface PaperDetailViewProps {
   paper: Paper;
   tracks: Track[];
+  theme: ThemeMode;
   readOnly?: boolean;
   onBack: () => void;
   onSavePaper: (next: Paper) => Promise<Paper | void>;
@@ -48,6 +50,7 @@ const PAPER_STATUSES: PaperStatus[] = [
 export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
   paper,
   tracks,
+  theme,
   readOnly = false,
   onBack,
   onSavePaper,
@@ -714,6 +717,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       <BenchmarkDashboard
         paperId={draft.id}
         benchmark={draft.benchmark || { paper_id: draft.id, dataset: '', seeds: [], runs: [] }}
+        theme={theme}
         readOnly={readOnly}
         onUpdateBenchmark={handleBenchmarkUpdate}
       />

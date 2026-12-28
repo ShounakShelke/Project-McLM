@@ -26,6 +26,7 @@ import type {
   ResearchSubTab,
   Survey,
   SurveyStatus,
+  ThemeMode,
   Track,
 } from '../types';
 import { triggerFileDownload } from '../storage/backup';
@@ -43,16 +44,13 @@ import {
   VelocityTiltCard,
   useStaggerGrid,
 } from './ui/MotionPrimitives';
-import {
-  AnimatedCounter,
-  BentoCard,
-  TapPillGlide,
-} from './ui/ObsidianPrimitives';
+import { TapPillGlide } from './ui/ObsidianPrimitives';
 
 interface ResearchViewProps {
   tracks: Track[];
   papers: Paper[];
   surveys: Survey[];
+  theme: ThemeMode;
   readOnly?: boolean;
   selectedPaperId: string | null;
   onSelectPaper: (id: string | null) => void;
@@ -307,6 +305,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   tracks,
   papers,
   surveys,
+  theme,
   readOnly = false,
   selectedPaperId,
   onSelectPaper,
@@ -885,6 +884,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
       <PaperDetailView
         paper={activePaper}
         tracks={tracks}
+        theme={theme}
         readOnly={readOnly}
         onBack={() => onSelectPaper(null)}
         onSavePaper={onSavePaper}
@@ -897,41 +897,9 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Ref #2 — awesmos.com Editorial Bento KPI Ribbon */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <BentoCard
-          label="Active Tracks"
-          value={<AnimatedCounter value={tracks.length} />}
-          hint={`${tracks.filter((t) => t.isActive).length} highlighted`}
-          accent="cobalt"
-          icon={<FolderKanban className="h-4 w-4" />}
-        />
-        <BentoCard
-          label="Tracked Papers"
-          value={<AnimatedCounter value={papers.length} />}
-          hint={`${papers.filter((p) => p.status === 'Submitted').length} submitted`}
-          accent="emerald"
-          icon={<FlaskConical className="h-4 w-4" />}
-        />
-        <BentoCard
-          label="Survey Collection"
-          value={<AnimatedCounter value={surveys.length} />}
-          hint={`${surveys.filter((s) => s.status === 'Summarized').length} summarized`}
-          accent="amber"
-          icon={<BookMarked className="h-4 w-4" />}
-        />
-        <BentoCard
-          label="Benchmark Runs"
-          value={<AnimatedCounter value={papers.reduce((acc, p) => acc + (p.benchmark?.runs?.length || 0), 0)} />}
-          hint="Across all papers"
-          accent="rose"
-          icon={<Sparkles className="h-4 w-4" />}
-        />
-      </div>
-
-      {/* Research Sub-Tabs with Tap Pill Glide */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
+    <div className="space-y-6" data-mclm-section="research" data-mclm-subtab={subTab}>
+      {/* Research Sub-Tabs with Tap Pill Glide (Stats moved into The Skrewer) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-border pb-3">
         <TapPillGlide<ResearchSubTab>
           layoutId="research-subtab-pill"
           ariaLabel="Research section"

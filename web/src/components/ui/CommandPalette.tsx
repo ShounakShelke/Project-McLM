@@ -205,7 +205,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.14 }}
           onClick={onClose}
-          className="fixed inset-0 z-[110] flex items-start justify-center bg-black/72 px-4 pt-[12vh] backdrop-blur-md"
+          style={{ backgroundColor: 'var(--ink-scrim)' }}
+          className="fixed inset-0 z-[110] flex items-start justify-center px-4 pt-[12vh] backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-label="Command Palette"
@@ -216,10 +217,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: -8 }}
             transition={SPRING_SNAPPY}
             onClick={(e) => e.stopPropagation()}
-            className="ink-noise relative w-full max-w-xl overflow-hidden rounded-2xl border border-white/15 bg-[#0B0D13]/95 backdrop-blur-2xl shadow-[0_36px_100px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)]"
+            style={{
+              backgroundColor: 'var(--ink-popover-bg)',
+              boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
+            }}
+            className="ink-noise relative w-full max-w-xl overflow-hidden rounded-2xl border border-ink-border"
           >
             {/* Search Input */}
-            <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3.5">
+            <div className="flex items-center gap-3 border-b border-ink-border px-4 py-3.5">
               <Search className="h-4 w-4 shrink-0 text-ink-accent" />
               <input
                 ref={inputRef}
@@ -253,12 +258,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       }}
                       className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                         active
-                          ? 'bg-ink-accent/16 text-ink-primary ring-1 ring-ink-accent/35'
-                          : 'text-ink-secondary hover:bg-white/[0.04]'
+                          ? 'bg-ink-accent/15 text-ink-primary ring-1 ring-ink-accent/35'
+                          : 'text-ink-secondary hover:bg-ink-base'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-ink-void/70">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-ink-border bg-ink-base">
                           {item.icon}
                         </span>
                         <div className="min-w-0">
@@ -289,7 +294,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             </div>
 
             {/* Footer Hints */}
-            <div className="flex items-center justify-between border-t border-white/[0.07] bg-ink-base/70 px-4 py-2 font-mono text-[10px] text-ink-tertiary">
+            <div className="flex items-center justify-between border-t border-ink-border bg-ink-base/80 px-4 py-2 font-mono text-[10px] text-ink-tertiary">
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1">
                   <kbd className="ink-kbd">↑</kbd>

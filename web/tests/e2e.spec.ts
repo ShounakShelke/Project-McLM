@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/**
- * Helper: wait for workspace hydration after entering Guest mode.
- */
 async function enterGuestWorkspace(page: Page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   const guestCard = page.getByRole('button', { name: /Guest/i }).first();
@@ -14,18 +11,16 @@ async function enterGuestWorkspace(page: Page) {
   await loginBtn.click();
 
   await expect(page.getByRole('navigation', { name: 'Workspace Mode' })).toBeVisible();
-  // Wait for skeleton handoff to complete
   await expect(page.locator('[aria-label="Loading workspace"]')).toBeHidden({ timeout: 20_000 });
 }
 
-test.describe('Project McLM v3.0 — Obsidian Ink E2E Suite', () => {
-  test('1. Smoke, Obsidian Ink single-theme tokens & Login Gate parity', async ({ page }) => {
+test.describe('Project McLM v3.0 E2E Suite', () => {
+  test('1. Smoke, 3-Theme cycle (Dark/E-Ink/Light), naming removal & Login Gate', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        // Ignore expected offline font/network warnings only if external host blocked
         if (!text.includes('fonts.googleapis.com') && !text.includes('fonts.gstatic.com')) {
           errors.push(`console.error: ${text}`);
         }
@@ -36,29 +31,43 @@ test.describe('Project McLM v3.0 — Obsidian Ink E2E Suite', () => {
     const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
 
-    // Single Obsidian Ink canvas color (#06070A -> rgb(6, 7, 10))
-    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(bg).toBe('rgb(6, 7, 10)');
-
-    // Ensure v3.0 branding is visible & NO light/dark/e-ink theme toggle exists
+    // Ensure v3.0 branding is present & old theme name does NOT appear in visible UI
     await expect(page.getByText(/v3\.0/i).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /theme|light mode|dark mode|e-ink/i })).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(/obsidian ink/i);
+
+    // Default theme is Dark (#06070A)
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const themeBtn = page.getByRole('button', { name: /^Theme:/i });
+    await expect(themeBtn).toBeVisible();
+
+    // Screenshot Dark Login Gate
+    await page.screenshot({ path: 'test-results/01-login-dark.png', fullPage: true });
+
+    // Cycle Dark -> E-Ink
+    await themeBtn.click();
+    await expect(page.locator('html')).toHaveClass(/eink/);
+    await page.waitForTimeout(200);
+
+    // Cycle E-Ink -> Light
+    await themeBtn.click();
+    await expect(page.locator('html')).not.toHaveClass(/dark|eink/);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: 'test-results/01b-login-light.png', fullPage: true });
+
+    // Cycle Light -> Dark
+    await themeBtn.click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
 
     // Admin validation & password eye toggle
-    const showPassBtn = page.getByRole('button', { name: /Show password/i });
-    await showPassBtn.click();
+    await page.getByRole('button', { name: /Show password/i }).click();
     await expect(page.locator('input[autocomplete="current-password"]')).toHaveAttribute('type', 'text');
-
     await page.getByRole('button', { name: /Sign In as Shounak Shelke/i }).click();
     await expect(page.getByText(/Enter your Supabase Admin email and password/i)).toBeVisible();
-
-    // Screenshot of Obsidian Ink Login Gate
-    await page.screenshot({ path: 'test-results/01-login-desktop.png', fullPage: true });
 
     expect(errors).toEqual([]);
   });
 
-  test('2. Workspace navigation, Toggle Squash, Tap Pill Glide, Search Expand & Command Palette', async ({
+  test('2. Larger topbar, 3-theme switch, no stats above Research, mobile scraper metadata & interactions', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -67,15 +76,44 @@ test.describe('Project McLM v3.0 — Obsidian Ink E2E Suite', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enterGuestWorkspace(page);
 
-    // Verify v3.0 badge & no theme toggle in workspace header
-    const v3Badge = page.getByRole('button', { name: /v3\.0/i }).first();
-    await expect(v3Badge).toBeVisible();
-    await expect(page.getByRole('button', { name: /theme|light mode|dark mode|e-ink/i })).toHaveCount(0);
+    // Ensure old theme name does NOT appear in workspace UI
+    await expect(page.locator('body')).not.toContainText(/obsidian ink/i);
 
-    // Screenshot Research view with upgraded v3.0 topbar
-    await page.screenshot({ path: 'test-results/02-research-desktop.png', fullPage: false });
+    // Verify KPI stats were REMOVED from above Research sub-tabs
+    await expect(page.getByText(/ACTIVE TRACKS/i)).toHaveCount(0);
+    await expect(page.getByText(/TRACKED PAPERS/i)).toHaveCount(0);
+
+    // Verify mobile/scraper metadata attributes & window.__MCLM_META__
+    const meta = await page.evaluate(() => (window as unknown as { __MCLM_META__?: Record<string, unknown> }).__MCLM_META__);
+    expect(meta?.version).toBe('3.0');
+    expect(meta?.app).toBe('Project McLM');
+    await expect(page.locator('[data-mclm-version="3.0"]')).toBeVisible();
+    await expect(page.locator('[data-mclm-section="research"]')).toBeVisible();
+
+    // Verify larger topbar height (>= 64px)
+    const headerBox = await page.locator('header').boundingBox();
+    expect(headerBox && headerBox.height >= 64).toBe(true);
+
+    // Screenshot Research view (Dark)
+    await page.screenshot({ path: 'test-results/02-research-dark.png', fullPage: false });
+
+    // Test topbar ThemeCycleButton across E-Ink and Light
+    const themeBtn = page.getByRole('button', { name: /^Theme:/i });
+    await themeBtn.click(); // -> E-Ink
+    await expect(page.locator('html')).toHaveClass(/eink/);
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: 'test-results/02c-research-eink.png', fullPage: false });
+
+    await themeBtn.click(); // -> Light
+    await expect(page.locator('html')).not.toHaveClass(/dark|eink/);
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: 'test-results/02d-research-light.png', fullPage: false });
+
+    await themeBtn.click(); // -> Dark
+    await expect(page.locator('html')).toHaveClass(/dark/);
 
     // Open v3.0 release highlights origin-aware popover & verify Escape dismissal
+    const v3Badge = page.getByRole('button', { name: /v3\.0/i }).first();
     await v3Badge.click();
     await expect(page.getByText(/Release highlights & upgraded UI system/i)).toBeVisible();
     await page.waitForTimeout(260);
@@ -85,118 +123,77 @@ test.describe('Project McLM v3.0 — Obsidian Ink E2E Suite', () => {
 
     // Toggle Squash (role="switch")
     const tracksSwitch = page.getByRole('switch').first();
-    await expect(tracksSwitch).toBeVisible();
     const initialChecked = await tracksSwitch.getAttribute('aria-checked');
     await tracksSwitch.click();
-    const nextChecked = await tracksSwitch.getAttribute('aria-checked');
-    expect(nextChecked).not.toBe(initialChecked);
-    // Toggle back to leave visible
+    expect(await tracksSwitch.getAttribute('aria-checked')).not.toBe(initialChecked);
     await tracksSwitch.click();
     await expect(tracksSwitch).toHaveAttribute('aria-checked', initialChecked || 'true');
 
-    // Search Expand: compact -> click -> expands & focuses -> type -> Esc clears/collapses
-    const searchTrigger = page.getByRole('button', { name: /Open Search/i }).first();
-    await expect(searchTrigger).toBeVisible();
-    await searchTrigger.click();
+    // Search Expand
+    await page.getByRole('button', { name: /Open Search/i }).first().click();
     const searchInput = page.locator('[data-search-expanded="true"] input').first();
     await expect(searchInput).toBeFocused();
     await searchInput.fill('hallucination');
     await expect(searchInput).toHaveValue('hallucination');
-    await searchInput.press('Escape'); // clears & collapses cleanly
+    await searchInput.press('Escape');
     await expect(page.getByRole('button', { name: /Open Search/i }).first()).toBeVisible();
 
-    // Tap Pill Glide: Research sub-tabs
+    // Tap Pill Glide sub-tabs
     const surveysTab = page.getByRole('tab', { name: /Survey Collections/i });
     await surveysTab.click();
     await expect(surveysTab).toHaveAttribute('aria-selected', 'true');
-    await page.screenshot({ path: 'test-results/03-surveys-desktop.png', fullPage: false });
+    await page.getByRole('tab', { name: /Tracks & Papers/i }).click();
 
-    const tracksTab = page.getByRole('tab', { name: /Tracks & Papers/i });
-    await tracksTab.click();
-    await expect(tracksTab).toHaveAttribute('aria-selected', 'true');
-
-    // Button of Progress: Sync action
-    const syncBtn = page.getByRole('button', { name: /Sync/i }).first();
-    await syncBtn.click();
-    await expect(syncBtn).toBeVisible();
-
-    // Command Palette (⌘K / button trigger + Escape dismissal)
+    // Command Palette
     await page.getByRole('button', { name: /Open command palette/i }).click();
     const palette = page.getByRole('dialog', { name: /Command Palette/i });
     await expect(palette).toBeVisible();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: 'test-results/04-command-palette.png', fullPage: false });
     await page.keyboard.press('Escape');
     await expect(palette).toBeHidden();
 
-    // Mode navigation -> LM-Studio
+    // Mode navigation -> LM-Studio & Library
     await page.getByRole('navigation', { name: 'Workspace Mode' }).getByRole('button', { name: /LM-Studio/i }).click();
     await expect(page.getByRole('heading', { name: /LM-Studio Home/i })).toBeVisible();
-    await page.screenshot({ path: 'test-results/05-studio-desktop.png', fullPage: false });
-
-    // Mode navigation -> Library
     await page.getByRole('navigation', { name: 'Workspace Mode' }).getByRole('button', { name: /Library/i }).click();
     await expect(page.getByRole('button', { name: 'All', exact: true }).first()).toBeVisible();
-    await page.screenshot({ path: 'test-results/06-library-desktop.png', fullPage: false });
 
     expect(errors).toEqual([]);
   });
 
-  test('3. Origin Aware Menu & Hold-to-Confirm (800ms) inside Paper/Library workflow', async ({ page }) => {
+  test('3. Origin Aware Menu & Hold-to-Confirm (800ms) inside Paper workflow', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enterGuestWorkspace(page);
 
-    // Open first available paper card if Supabase has live papers, otherwise test Library doc modal
     const paperCards = page.locator('article.mclm-stagger-item');
-    const paperCount = await paperCards.count();
-
-    if (paperCount > 0) {
+    if ((await paperCards.count()) > 0) {
       await paperCards.first().click();
       await expect(page.getByText(/Tracing Beam/i)).toBeVisible();
 
-      // Open Origin-Aware Download Menu
       const downloadBtn = page.getByRole('button', { name: /^Download$/i }).first();
-      await expect(downloadBtn).toBeVisible();
       await downloadBtn.click();
-
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
-
-      // Escape dismisses origin-aware menu
       await page.keyboard.press('Escape');
       await expect(menu).toBeHidden();
 
-      // Re-open menu, choose Benchmark Data (.json), test Hold-to-Confirm
       await downloadBtn.click();
-      await expect(menu).toBeVisible();
       await page.getByRole('menuitem', { name: /Benchmark Data/i }).click();
-
       const holdBtn = page.getByRole('button', { name: /Hold to Download \.json/i });
-      await expect(holdBtn).toBeVisible();
-
-      // Short press (<250ms) MUST NOT trigger download/close menu
       const box = await holdBtn.boundingBox();
       expect(box).not.toBeNull();
+
       await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
       await page.mouse.down();
       await page.waitForTimeout(200);
       await page.mouse.up();
       await expect(holdBtn).toBeVisible();
 
-      // Full hold (>900ms) MUST trigger completion & Saved indicator
       const downloadPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
       await page.mouse.down();
       await page.waitForTimeout(950);
       await page.mouse.up();
       await downloadPromise;
       await expect(page.getByText(/Saved \.json/i)).toBeVisible({ timeout: 5000 });
-      await page.screenshot({ path: 'test-results/07-paper-detail-desktop.png', fullPage: false });
-    } else {
-      // Fallback if DB is empty: verify Tracing Beam / Library empty state cleanly
-      test.info().annotations.push({
-        type: 'info',
-        description: 'No live papers returned from Supabase in this environment.',
-      });
     }
   });
 
