@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.FolderKanban
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
@@ -146,7 +146,7 @@ fun FourBInstructSheet(
             ) {
                 Text("WORKSPACE STATS & SNAPSHOT", fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = p.textSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    KpiMini("Active Tracks", "${state.tracks.size}", "${state.activeTracksCount} highlighted", Icons.Rounded.FolderKanban, p.accent, Modifier.weight(1f))
+                    KpiMini("Active Tracks", "${state.tracks.size}", "${state.activeTracksCount} highlighted", Icons.Rounded.FolderOpen, p.accent, Modifier.weight(1f))
                     KpiMini("Tracked Papers", "${state.papers.size}", "${state.submittedPapersCount} submitted", Icons.Rounded.Science, p.success, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
