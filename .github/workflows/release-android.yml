@@ -9,7 +9,7 @@ on:
       release_tag:
         description: "GitHub Release tag to publish"
         required: true
-        default: "v3.1.5"
+        default: "v3.2.0"
 
 permissions:
   contents: write
@@ -141,9 +141,16 @@ jobs:
           generate_release_notes: true
           files: ${{ steps.meta.outputs.apk_name }}
           body: |
-            ## Project McLM ${{ steps.meta.outputs.tag }} — Native Android App (Rust + Jetpack Compose)
+            ## Project McLM ${{ steps.meta.outputs.tag }} — Full Native Android Companion (Rust + Jetpack Compose)
 
             Built automatically via GitHub Actions (`cargo-ndk` + `UniFFI` + Jetpack Compose + Material 3).
+
+            ### What's New in ${{ steps.meta.outputs.tag }}
+            - **100% Live Supabase Sync (Exact Same DB as Web):** Mirrors `tracks`, `papers`, `surveys`, `folders`, `documents`, and `library-files` storage bucket via Rust + SQLite offline cache.
+            - **Same 2 Profiles Only:** **Shounak Shelke** (Admin, checks `app_metadata.role == "admin"`) and **Guest** (Read-Only, public docs only).
+            - **Full UI & Feature Parity (Compressed Mobile View):** 3-Theme System (`Studio Dark`, `Dark E-Ink Paper`, `General Light`), Research (Tracks/Papers/Surveys + Paper Detail + Benchmark Bar Chart + BibTeX + Read-Aloud TTS), Library (nested folders + search + filters, View-Only), Command Search & **4B-Instruct** Vault sheet.
+            - **Built-In Native PDF / DOCX / DOCM / MD Reader:** C++ PDFium-backed Android `PdfRenderer` + Rust `mclm-doc` OOXML/HTML/Markdown reader with 5 reading themes (`Day`, `Sepia`, `Night`, `OLED`, `Amber`), pinch-to-zoom, auto-scroll, outline, in-doc search, and TTS Read-Aloud.
+            - **McLM Logo Everywhere:** Launcher icons (adaptive + round across all DPIs), splash screen, profile gate, top chrome bar, 4B-Instruct, and reader chrome.
 
             ### Download & Install
             1. Download **`${{ steps.meta.outputs.apk_name }}`** below.

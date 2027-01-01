@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.ProjectMcLM" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#000000</item>
-        <item name="windowSplashScreenAnimatedIcon">@android:drawable/ic_menu_edit</item>
+        <item name="windowSplashScreenBackground">@color/mclm_splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/mclm_logo</item>
         <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
     </style>
 </resources>

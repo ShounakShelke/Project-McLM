@@ -30,8 +30,8 @@ android {
         applicationId = "com.shounakshelke.mclm"
         minSdk = 26
         targetSdk = 35
-        versionCode = 315
-        versionName = "3.1.5"
+        versionCode = 320
+        versionName = "3.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

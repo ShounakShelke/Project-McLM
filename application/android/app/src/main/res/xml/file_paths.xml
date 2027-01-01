@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="mclm_files" path="mclm-files/" />
+    <cache-path name="mclm_cache" path="exports/" />
+</paths>

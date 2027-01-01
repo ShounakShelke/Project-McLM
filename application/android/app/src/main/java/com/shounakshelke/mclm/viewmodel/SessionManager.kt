@@ -6,8 +6,8 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * Android Keystore-backed encrypted token vault.
- * Supabase access_token and refresh_token never touch plaintext SharedPreferences.
+ * Android Keystore-backed encrypted vault matching Project McLM's 2-profile model:
+ * `shounak` (Admin, stores Supabase refresh_token securely) | `guest` (Read-Only anon).
  */
 class SessionManager(context: Context) {
     private val prefs: SharedPreferences = runCatching {
@@ -27,17 +27,34 @@ class SessionManager(context: Context) {
 
     var refreshToken: String?
         get() = prefs.getString("refresh_token", null)
-        set(value) = prefs.edit().putString("refresh_token", value).apply()
+        set(value) {
+            if (value.isNullOrBlank()) prefs.edit().remove("refresh_token").apply()
+            else prefs.edit().putString("refresh_token", value).apply()
+        }
+
+    var sessionRole: String?
+        get() = prefs.getString("session_role", null)
+        set(value) {
+            if (value.isNullOrBlank()) prefs.edit().remove("session_role").apply()
+            else prefs.edit().putString("session_role", value).apply()
+        }
 
     var themeMode: String
-        get() = prefs.getString("theme_mode", "amoled") ?: "amoled"
+        get() = prefs.getString("theme_mode", "dark") ?: "dark"
         set(value) = prefs.edit().putString("theme_mode", value).apply()
+
+    var readerThemeId: String
+        get() = prefs.getString("reader_theme", "night") ?: "night"
+        set(value) = prefs.edit().putString("reader_theme", value).apply()
 
     var dynamicColorEnabled: Boolean
         get() = prefs.getBoolean("dynamic_color", false)
         set(value) = prefs.edit().putBoolean("dynamic_color", value).apply()
 
     fun clearSession() {
-        prefs.edit().remove("refresh_token").apply()
+        prefs.edit()
+            .remove("refresh_token")
+            .remove("session_role")
+            .apply()
     }
 }
