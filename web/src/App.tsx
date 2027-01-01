@@ -103,7 +103,6 @@ export const App: React.FC = () => {
   });
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>([]);
-  const [syncSource, setSyncSource] = useState<'supabase' | 'local'>('local');
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [activeDocId, setActiveDocId] = useState<string | null>(initialRoute.docId);
 
@@ -255,7 +254,6 @@ export const App: React.FC = () => {
         if (libRes.status === 'fulfilled') {
           setFolders(libRes.value.folders);
           setLibraryDocs(libRes.value.documents);
-          setSyncSource(libRes.value.source);
         }
 
         setLastSyncedAt(new Date().toISOString());
@@ -735,7 +733,6 @@ export const App: React.FC = () => {
                     documents={libraryDocs}
                     activeFolderId={activeFolderId}
                     isOwner={isOwner}
-                    syncSource={syncSource}
                     onSelectFolder={(id) => setActiveFolderId(id)}
                     onOpenDocument={(docId) => navigateTo('library', docId)}
                     onCreateFolder={handleCreateFolder}
@@ -743,6 +740,7 @@ export const App: React.FC = () => {
                     onDeleteFolder={handleDeleteFolder}
                     onCreateDocument={handleCreateDocument}
                     onUploadDocument={handleUploadDocument}
+                    onMoveDocument={handleMoveDocFolder}
                     onDeleteDocument={handleDeleteDocument}
                   />
                 )}

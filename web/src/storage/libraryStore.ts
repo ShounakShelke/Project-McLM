@@ -1,10 +1,6 @@
-import { PRE_SEEDED_FOLDERS, PRE_SEEDED_LIBRARY_DOCS } from '../data/librarySeed';
 import type { LibraryDocType, LibraryDocument, LibraryFolder, LibraryFolderCategory } from '../types';
 import { dataUrlToBlob } from '../utils/documentExporters';
 import { LIBRARY_BUCKET, supabase } from './supabaseClient';
-
-const FOLDERS_CACHE_KEY = 'mclm_v31_folders';
-const DOCS_CACHE_KEY = 'mclm_v31_documents';
 
 interface FolderRow {
   id: string;
@@ -27,25 +23,6 @@ interface DocumentRow {
   is_public: boolean | null;
   created_at: string;
   updated_at: string;
-}
-
-function readCache<T>(key: string): T[] | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as T[]) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeCache<T>(key: string, value: T[]): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore quota errors in restricted browsing modes
-  }
 }
 
 function normalizeCategory(raw?: string | null): LibraryFolderCategory {
@@ -100,7 +77,12 @@ function mapDocumentFromRow(r: DocumentRow): LibraryDocument {
     fileSizeBytes: Number(r.file_size_bytes ?? (r.content_text || '').length),
     isPublic: r.is_public ?? true,
     tags: [],
-    summary: (r.content_text || '').replace(/<[^>]+>/g, ' ').replace(/[#>*_`~]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180),
+    summary: (r.content_text || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[#>*_`~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 180),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -109,48 +91,28 @@ function mapDocumentFromRow(r: DocumentRow): LibraryDocument {
 export interface LibrarySyncResult {
   folders: LibraryFolder[];
   documents: LibraryDocument[];
-  source: 'supabase' | 'local';
+  source: 'supabase';
 }
 
+/**
+ * Pure Supabase Postgres reads — zero localStorage caching or fallback.
+ */
 export async function loadLibraryState(isOwner: boolean): Promise<LibrarySyncResult> {
-  try {
-    const foldersQuery = supabase.from('folders').select('*').order('name', { ascending: true });
-    let docsQuery = supabase.from('documents').select('*').order('updated_at', { ascending: false });
-    if (!isOwner) {
-      docsQuery = docsQuery.eq('is_public', true);
-    }
-
-    const [foldersRes, docsRes] = await Promise.all([foldersQuery, docsQuery]);
-    if (!foldersRes.error && !docsRes.error && foldersRes.data && docsRes.data) {
-      const folders = (foldersRes.data as FolderRow[]).map(mapFolderFromRow);
-      const documents = (docsRes.data as DocumentRow[]).map(mapDocumentFromRow);
-      if (folders.length > 0 || documents.length > 0) {
-        writeCache(FOLDERS_CACHE_KEY, folders);
-        writeCache(DOCS_CACHE_KEY, documents);
-        return { folders, documents, source: 'supabase' };
-      }
-      // Remote tables exist and are empty — keep seeded starter docs locally only if guest? Return empty for owner or cache seed.
-      const cachedFolders = readCache<LibraryFolder>(FOLDERS_CACHE_KEY);
-      const cachedDocs = readCache<LibraryDocument>(DOCS_CACHE_KEY);
-      return {
-        folders: cachedFolders ?? PRE_SEEDED_FOLDERS,
-        documents: cachedDocs ?? PRE_SEEDED_LIBRARY_DOCS,
-        source: 'local',
-      };
-    }
-  } catch {
-    // Graceful fallback when Supabase migration 001_library_schema.sql has not been applied yet
+  const foldersQuery = supabase.from('folders').select('*').order('name', { ascending: true });
+  let docsQuery = supabase.from('documents').select('*').order('updated_at', { ascending: false });
+  if (!isOwner) {
+    docsQuery = docsQuery.eq('is_public', true);
   }
 
-  const cachedFolders = readCache<LibraryFolder>(FOLDERS_CACHE_KEY);
-  const cachedDocs = readCache<LibraryDocument>(DOCS_CACHE_KEY);
-  const folders = cachedFolders && cachedFolders.length > 0 ? cachedFolders : PRE_SEEDED_FOLDERS;
-  const documents = cachedDocs && cachedDocs.length > 0 ? cachedDocs : PRE_SEEDED_LIBRARY_DOCS;
+  const [foldersRes, docsRes] = await Promise.all([foldersQuery, docsQuery]);
+  if (foldersRes.error) throw foldersRes.error;
+  if (docsRes.error) throw docsRes.error;
 
-  if (!cachedFolders) writeCache(FOLDERS_CACHE_KEY, folders);
-  if (!cachedDocs) writeCache(DOCS_CACHE_KEY, documents);
-
-  return { folders, documents, source: 'local' };
+  return {
+    folders: ((foldersRes.data || []) as FolderRow[]).map(mapFolderFromRow),
+    documents: ((docsRes.data || []) as DocumentRow[]).map(mapDocumentFromRow),
+    source: 'supabase',
+  };
 }
 
 export function generateUuid(): string {
@@ -168,25 +130,20 @@ export async function saveFolderRecord(
   folder: LibraryFolder,
   allFolders: LibraryFolder[]
 ): Promise<LibraryFolder[]> {
-  const next = allFolders.some((f) => f.id === folder.id)
+  const { error } = await supabase.from('folders').upsert({
+    id: folder.id,
+    name: folder.name,
+    category: folder.category,
+    parent_id: folder.parentId,
+    color_tag: folder.colorTag ?? null,
+    created_at: folder.createdAt,
+    updated_at: folder.updatedAt,
+  });
+  if (error) throw error;
+
+  return allFolders.some((f) => f.id === folder.id)
     ? allFolders.map((f) => (f.id === folder.id ? folder : f))
     : [...allFolders, folder];
-  writeCache(FOLDERS_CACHE_KEY, next);
-
-  try {
-    await supabase.from('folders').upsert({
-      id: folder.id,
-      name: folder.name,
-      category: folder.category,
-      parent_id: folder.parentId,
-      color_tag: folder.colorTag ?? null,
-      created_at: folder.createdAt,
-      updated_at: folder.updatedAt,
-    });
-  } catch {
-    // Cached locally; will sync once Supabase schema is ready
-  }
-  return next;
 }
 
 export async function deleteFolderRecord(
@@ -194,7 +151,9 @@ export async function deleteFolderRecord(
   allFolders: LibraryFolder[],
   allDocuments: LibraryDocument[]
 ): Promise<{ folders: LibraryFolder[]; documents: LibraryDocument[] }> {
-  // Collect descendants recursively
+  const { error } = await supabase.from('folders').delete().eq('id', folderId);
+  if (error) throw error;
+
   const toDelete = new Set<string>([folderId]);
   let expanded = true;
   while (expanded) {
@@ -207,20 +166,12 @@ export async function deleteFolderRecord(
     }
   }
 
-  const nextFolders = allFolders.filter((f) => !toDelete.has(f.id));
-  const nextDocs = allDocuments.map((d) =>
-    d.folderId && toDelete.has(d.folderId) ? { ...d, folderId: null } : d
-  );
-
-  writeCache(FOLDERS_CACHE_KEY, nextFolders);
-  writeCache(DOCS_CACHE_KEY, nextDocs);
-
-  try {
-    await supabase.from('folders').delete().eq('id', folderId);
-  } catch {
-    // Ignore when offline/unmigrated
-  }
-  return { folders: nextFolders, documents: nextDocs };
+  return {
+    folders: allFolders.filter((f) => !toDelete.has(f.id)),
+    documents: allDocuments.map((d) =>
+      d.folderId && toDelete.has(d.folderId) ? { ...d, folderId: null } : d
+    ),
+  };
 }
 
 export async function uploadBinaryToLibraryBucket(
@@ -228,19 +179,15 @@ export async function uploadBinaryToLibraryBucket(
   filename: string,
   blobOrDataUrl: Blob | string
 ): Promise<string | null> {
-  try {
-    const blob =
-      typeof blobOrDataUrl === 'string' ? dataUrlToBlob(blobOrDataUrl) : blobOrDataUrl;
-    const safeName = filename.replace(/[^a-zA-Z0-9._-]+/g, '_');
-    const storagePath = `${docId}/${safeName}`;
-    const { error } = await supabase.storage
-      .from(LIBRARY_BUCKET)
-      .upload(storagePath, blob, { upsert: true });
-    if (error) return null;
-    return storagePath;
-  } catch {
-    return null;
-  }
+  const blob =
+    typeof blobOrDataUrl === 'string' ? dataUrlToBlob(blobOrDataUrl) : blobOrDataUrl;
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]+/g, '_');
+  const storagePath = `${docId}/${safeName}`;
+  const { error } = await supabase.storage
+    .from(LIBRARY_BUCKET)
+    .upload(storagePath, blob, { upsert: true });
+  if (error) throw error;
+  return storagePath;
 }
 
 export function getLibraryFilePublicUrl(storagePath: string): string {
@@ -258,28 +205,23 @@ export async function saveDocumentRecord(
     updatedAt: new Date().toISOString(),
   };
 
-  const next = allDocuments.some((d) => d.id === updated.id)
+  const { error } = await supabase.from('documents').upsert({
+    id: updated.id,
+    folder_id: updated.folderId,
+    title: updated.title,
+    file_type: updated.fileType,
+    content_text: updated.contentText,
+    storage_path: updated.storagePath ?? null,
+    file_size_bytes: updated.fileSizeBytes,
+    is_public: updated.isPublic,
+    created_at: updated.createdAt,
+    updated_at: updated.updatedAt,
+  });
+  if (error) throw error;
+
+  return allDocuments.some((d) => d.id === updated.id)
     ? allDocuments.map((d) => (d.id === updated.id ? updated : d))
     : [updated, ...allDocuments];
-  writeCache(DOCS_CACHE_KEY, next);
-
-  try {
-    await supabase.from('documents').upsert({
-      id: updated.id,
-      folder_id: updated.folderId,
-      title: updated.title,
-      file_type: updated.fileType,
-      content_text: updated.contentText,
-      storage_path: updated.storagePath ?? null,
-      file_size_bytes: updated.fileSizeBytes,
-      is_public: updated.isPublic,
-      created_at: updated.createdAt,
-      updated_at: updated.updatedAt,
-    });
-  } catch {
-    // Cached locally; will sync once Supabase schema is ready
-  }
-  return next;
 }
 
 export async function deleteDocumentRecord(
@@ -287,16 +229,11 @@ export async function deleteDocumentRecord(
   allDocuments: LibraryDocument[]
 ): Promise<LibraryDocument[]> {
   const target = allDocuments.find((d) => d.id === docId);
-  const next = allDocuments.filter((d) => d.id !== docId);
-  writeCache(DOCS_CACHE_KEY, next);
-
-  try {
-    if (target?.storagePath) {
-      await supabase.storage.from(LIBRARY_BUCKET).remove([target.storagePath]);
-    }
-    await supabase.from('documents').delete().eq('id', docId);
-  } catch {
-    // Ignore when offline/unmigrated
+  if (target?.storagePath) {
+    await supabase.storage.from(LIBRARY_BUCKET).remove([target.storagePath]);
   }
-  return next;
+  const { error } = await supabase.from('documents').delete().eq('id', docId);
+  if (error) throw error;
+
+  return allDocuments.filter((d) => d.id !== docId);
 }

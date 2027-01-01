@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Project McLM v3.1 — Restored Research & Integrated Library', () => {
-  test('Research first, Library Home default, 3-dot menus, Show Preview, Storage Tree in Settings, 3 v3.0 themes & responsive', async ({
+test.describe('Project McLM v3.1 — Pure Supabase Library & Restored Research', () => {
+  test('Research first, Library Folders-only root, no local badge or Document Suite text, 3 themes & responsive', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -17,7 +17,7 @@ test.describe('Project McLM v3.1 — Restored Research & Integrated Library', ()
     }
     await page.getByRole('button', { name: /Login as Guest/i }).click();
 
-    // 1. Research is FIRST & default landing tab
+    // 1. Research first, Library second
     const nav = page.getByRole('navigation', { name: 'Workspace Mode' });
     await expect(nav).toBeVisible({ timeout: 15000 });
     const navButtons = nav.getByRole('button');
@@ -25,7 +25,7 @@ test.describe('Project McLM v3.1 — Restored Research & Integrated Library', ()
     await expect(navButtons.nth(1)).toContainText('Library');
     await expect(navButtons).toHaveCount(2);
 
-    // 2. Classic v3.0 3-theme cycle: dark -> eink -> light -> dark
+    // 2. Classic v3.0 3-theme cycle
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-mclm-theme', 'dark');
     const themeBtn = page.locator('button[title*="theme" i], button[aria-label*="theme" i]').first();
@@ -36,32 +36,23 @@ test.describe('Project McLM v3.1 — Restored Research & Integrated Library', ()
     await themeBtn.click();
     await expect(html).toHaveAttribute('data-mclm-theme', 'dark');
 
-    // 3. Storage Tree searchbar lives inside Settings (The Skrewer)
+    // 3. Storage Tree searchbar lives inside Settings
     await expect(page.getByTestId('storage-tree-trigger')).toHaveCount(0);
     await page.getByTestId('settings-drawer-trigger').click();
     await expect(page.getByTestId('settings-storage-tree')).toBeVisible();
-    await page.getByRole('textbox', { name: /Search storage tree/i }).fill('Survey');
-    await expect(page.getByTestId('settings-storage-tree').getByText('Literature Survey Draft')).toBeVisible();
     await page.getByRole('button', { name: 'Close The Skrewer' }).click();
 
-    // 4. Library (2nd tab) defaults to Home Gallery
+    // 4. Library Home: no "Document Suite &", no "Local Cache Ready", Folders-only at root
     await navButtons.nth(1).click();
-    await expect(page.getByTestId('library-home-view')).toBeVisible();
+    const libHome = page.getByTestId('library-home-view');
+    await expect(libHome).toBeVisible();
+    const libText = await libHome.innerText();
+    expect(libText).not.toContain('Document Suite');
+    expect(libText).not.toContain('Local Cache Ready');
+    await expect(libHome.getByText(/Documents \(/i)).toHaveCount(0);
+    await expect(libHome.getByRole('switch', { name: /Folders Visible|Folders Hidden/i })).toBeVisible();
 
-    // 5. Three-dot menu on document card has Show Preview
-    const docMenuBtn = page.getByRole('button', { name: /Options for Literature Survey Draft/i });
-    await expect(docMenuBtn).toBeVisible();
-    await docMenuBtn.click();
-    await page.getByRole('menuitem', { name: /Show Preview/i }).click();
-    await expect(page.getByRole('dialog', { name: /Preview Literature Survey Draft/i })).toBeVisible();
-    await page.getByRole('button', { name: 'Close preview' }).click();
-
-    // 6. Clicking a document opens it full-height like an app in Library Studio
-    await page.getByTestId('library-home-view').getByRole('button', { name: /Day 2 Progress Report/i }).last().click();
-    await expect(page.getByTestId('library-studio-view')).toBeVisible();
-    await expect(page.getByTestId('adobe-pdf-reader')).toBeVisible();
-
-    // 7. Zero horizontal overflow on Desktop & Mobile
+    // 5. Zero horizontal overflow on Desktop & Mobile
     const desktopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
     );

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Check,
   ChevronRight,
   Download,
   Edit3,
@@ -9,6 +10,7 @@ import {
   FilePlus2,
   FileText,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   Home,
@@ -24,10 +26,15 @@ import type {
   LibraryFolderCategory,
 } from '../types';
 import { decodeUploadedDocument, formatBytes } from '../utils/documentDecoders';
-import { downloadDocxFromText, downloadMarkdown, downloadPdfFromText } from '../utils/documentExporters';
-import { renderMarkdownToHtml } from '../utils/markdownRenderer';
+import {
+  downloadDocxFromText,
+  downloadMarkdown,
+  downloadPdfFromText,
+} from '../utils/documentExporters';
+import { renderMarkdownToHtml, stripHtmlToPlainText } from '../utils/markdownRenderer';
 import {
   ExpandableSearchInput,
+  HoldToConfirmButton,
   SPRING_SNAPPY,
   ToggleSquash,
   VelocityTiltCard,
@@ -39,7 +46,6 @@ interface HomeGalleryViewProps {
   documents: LibraryDocument[];
   activeFolderId: string | null;
   isOwner: boolean;
-  syncSource: 'supabase' | 'local';
   onSelectFolder: (folderId: string | null) => void;
   onOpenDocument: (docId: string) => void;
   onCreateFolder: (name: string, category: LibraryFolderCategory, parentId: string | null) => Promise<void>;
@@ -57,6 +63,7 @@ interface HomeGalleryViewProps {
     folderId: string | null;
     category: LibraryFolderCategory;
   }) => Promise<void>;
+  onMoveDocument: (docId: string, folderId: string | null) => Promise<void>;
   onDeleteDocument: (docId: string) => Promise<void>;
 }
 
@@ -85,7 +92,6 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   documents,
   activeFolderId,
   isOwner,
-  syncSource,
   onSelectFolder,
   onOpenDocument,
   onCreateFolder,
@@ -93,13 +99,17 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   onDeleteFolder,
   onCreateDocument,
   onUploadDocument,
+  onMoveDocument,
   onDeleteDocument,
 }) => {
   const [category, setCategory] = useState<'All' | LibraryFolderCategory>('All');
   const [query, setQuery] = useState('');
   const [foldersVisible, setFoldersVisible] = useState(true);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [expandedSubmenu, setExpandedSubmenu] = useState<'download' | 'move' | null>(null);
   const [previewDoc, setPreviewDoc] = useState<LibraryDocument | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkMoveTarget, setBulkMoveTarget] = useState('');
   const [folderModal, setFolderModal] = useState<{
     mode: 'create' | 'rename';
     parentId: string | null;
@@ -115,15 +125,24 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Close menus & preview on Escape or outside click
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setOpenMenuId(null);
+    setExpandedSubmenu(null);
+  }, [activeFolderId]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenMenuId(null);
+        setExpandedSubmenu(null);
         setPreviewDoc(null);
       }
     };
-    const onClick = () => setOpenMenuId(null);
+    const onClick = () => {
+      setOpenMenuId(null);
+      setExpandedSubmenu(null);
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener('click', onClick);
     return () => {
@@ -163,27 +182,23 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
     });
   }, [folders, activeFolderId, category, q]);
 
+  // Only show Documents when inside a folder OR actively searching
+  const showDocsSection = Boolean(activeFolderId || q);
+
   const visibleDocs = useMemo(() => {
+    if (!showDocsSection) return [];
     return documents.filter((d) => {
       if (q) {
-        if (
-          !d.title.toLowerCase().includes(q) &&
-          !d.filename.toLowerCase().includes(q) &&
-          !(d.summary || '').toLowerCase().includes(q) &&
-          !d.fileType.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
-      } else if (activeFolderId) {
-        if (d.folderId !== activeFolderId) return false;
-      } else if (category !== 'All') {
-        const folder = folders.find((f) => f.id === d.folderId);
-        const docCat = folder?.category || d.category;
-        if (docCat !== category) return false;
+        return (
+          d.title.toLowerCase().includes(q) ||
+          d.filename.toLowerCase().includes(q) ||
+          (d.summary || '').toLowerCase().includes(q) ||
+          d.fileType.toLowerCase().includes(q)
+        );
       }
-      return true;
+      return d.folderId === activeFolderId;
     });
-  }, [documents, folders, activeFolderId, category, q]);
+  }, [documents, activeFolderId, q, showDocsSection]);
 
   const pdfCount = documents.filter((d) => d.fileType === 'pdf').length;
   const editableCount = documents.filter((d) => d.fileType === 'md' || d.fileType === 'docx').length;
@@ -208,15 +223,52 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
     }
   };
 
-  const handleDownloadDoc = async (doc: LibraryDocument) => {
+  const handleDownloadAs = async (doc: LibraryDocument, format: 'md' | 'docx' | 'pdf') => {
     const safeName = doc.title.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'document';
-    if (doc.fileType === 'pdf') {
-      downloadPdfFromText(doc.title, doc.contentText || '', `${safeName}.pdf`);
-    } else if (doc.fileType === 'docx') {
-      await downloadDocxFromText(doc.title, doc.contentText || '', `${safeName}.docx`, { isHtml: true });
+    const isHtml = doc.fileType === 'docx';
+    if (format === 'pdf') {
+      downloadPdfFromText(doc.title, doc.contentText || '', `${safeName}.pdf`, { isHtml });
+    } else if (format === 'docx') {
+      await downloadDocxFromText(doc.title, doc.contentText || '', `${safeName}.docx`, { isHtml });
     } else {
-      downloadMarkdown(doc.contentText || '', `${safeName}.md`);
+      const mdText = isHtml ? stripHtmlToPlainText(doc.contentText || '') : doc.contentText || '';
+      downloadMarkdown(mdText, `${safeName}.md`);
     }
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === visibleDocs.length && visibleDocs.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(visibleDocs.map((d) => d.id)));
+    }
+  };
+
+  const handleBulkMove = async () => {
+    if (!isOwner || selectedIds.size === 0) return;
+    const target = bulkMoveTarget || null;
+    for (const id of selectedIds) {
+      await onMoveDocument(id, target);
+    }
+    setSelectedIds(new Set());
+    setBulkMoveTarget('');
+  };
+
+  const handleBulkDelete = async () => {
+    if (!isOwner || selectedIds.size === 0) return;
+    for (const id of selectedIds) {
+      await onDeleteDocument(id);
+    }
+    setSelectedIds(new Set());
   };
 
   const previewHtml = useMemo(() => {
@@ -231,24 +283,16 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
       data-testid="library-home-view"
       className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8"
     >
-      {/* Clean v3.0 Editorial Header */}
+      {/* Clean Header — No "Document Suite &" and No "Local Cache Ready" */}
       <div className="mclm-card relative overflow-hidden p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-ink-accent/35 bg-ink-accent/10 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-accent">
-                Library Home
-              </span>
-              <span className="rounded-full border border-ink-border bg-ink-base px-2.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-                {syncSource === 'supabase' ? 'Supabase Live Sync' : 'Local Cache Ready'}
-              </span>
-            </div>
             <KineticText
-              text="Document Suite & Library"
+              text="Library"
               className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-ink-primary"
             />
             <p className="text-xs sm:text-sm text-ink-secondary">
-              Click any document to open it in the full editor or reader, or use the ⋮ menu for preview and actions.
+              Select a folder to browse its documents. All folders and files sync directly with Supabase.
             </p>
           </div>
 
@@ -275,7 +319,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
         </div>
       </div>
 
-      {/* Category Pills + Search + Icon-Only CRUD Bar */}
+      {/* Category Pills + Search + Icon-Only CRUD Toolbar */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="overflow-x-auto pb-1">
           <TapPillGlide
@@ -313,33 +357,37 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                 <FolderPlus className="h-4 w-4" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => setDocModal({ title: '', fileType: 'md' })}
-                title="New Document"
-                aria-label="New Document"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-ink-accent text-ink-accent-contrast transition hover:brightness-110"
-              >
-                <FilePlus2 className="h-4 w-4" />
-              </button>
+              {activeFolderId && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDocModal({ title: '', fileType: 'md' })}
+                    title="New Document"
+                    aria-label="New Document"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-ink-accent text-ink-accent-contrast transition hover:brightness-110"
+                  >
+                    <FilePlus2 className="h-4 w-4" />
+                  </button>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".md,.markdown,.docx,.pdf,.txt"
-                className="hidden"
-                onChange={handleFilePicked}
-              />
-              <button
-                type="button"
-                disabled={uploadBusy}
-                onClick={() => fileInputRef.current?.click()}
-                title={uploadBusy ? 'Decoding…' : 'Upload File'}
-                aria-label="Upload File"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition hover:bg-ink-base hover:text-ink-accent disabled:opacity-50"
-              >
-                <Upload className="h-4 w-4" />
-              </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".md,.markdown,.docx,.pdf,.txt"
+                    className="hidden"
+                    onChange={handleFilePicked}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadBusy}
+                    onClick={() => fileInputRef.current?.click()}
+                    title={uploadBusy ? 'Decoding…' : 'Upload File'}
+                    aria-label="Upload File"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition hover:bg-ink-base hover:text-ink-accent disabled:opacity-50"
+                  >
+                    <Upload className="h-4 w-4" />
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -363,16 +411,8 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
           }`}
         >
           <Home className="h-3.5 w-3.5" />
-          <span>Home</span>
+          <span>Folders</span>
         </button>
-        {category !== 'All' && (
-          <>
-            <ChevronRight className="h-3.5 w-3.5 text-ink-tertiary" />
-            <span className="rounded-lg bg-ink-base px-2 py-1 font-mono text-[11px] text-ink-secondary">
-              {category}
-            </span>
-          </>
-        )}
         {breadcrumbs.map((crumb, idx) => (
           <React.Fragment key={crumb.id}>
             <ChevronRight className="h-3.5 w-3.5 text-ink-tertiary" />
@@ -391,24 +431,22 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
         ))}
       </nav>
 
-      {/* Folders Grid — Collapsible via ToggleSquash like Research Tracks */}
+      {/* Folders Grid — Collapsible ToggleSquash */}
       {(visibleFolders.length > 0 || !activeFolderId) && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
-                {activeFolder ? 'Subfolders' : 'Folders'} ({visibleFolders.length})
-              </h2>
-              <ToggleSquash
-                checked={foldersVisible}
-                onChange={() => setFoldersVisible((v) => !v)}
-                label={foldersVisible ? 'Folders Visible' : 'Folders Hidden'}
-              />
-            </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
+              {activeFolder ? 'Subfolders' : 'Folders'} ({visibleFolders.length})
+            </h2>
+            <ToggleSquash
+              checked={foldersVisible}
+              onChange={() => setFoldersVisible((v) => !v)}
+              label={foldersVisible ? 'Folders Visible' : 'Folders Hidden'}
+            />
           </div>
           {!foldersVisible ? null : visibleFolders.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-8 text-center text-xs text-ink-secondary">
-              No folders match this view.
+            <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-10 text-center text-xs text-ink-secondary">
+              No folders found in Supabase yet.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
@@ -430,16 +468,15 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                           <Folder className="h-5 w-5" />
                         </button>
 
-                        {/* Three-Dots Menu Trigger */}
-                        <div
-                          className="relative"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        <div className="relative" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
                             aria-label={`Options for ${folder.name}`}
                             aria-expanded={menuOpen}
-                            onClick={() => setOpenMenuId(menuOpen ? null : menuKey)}
+                            onClick={() => {
+                              setOpenMenuId(menuOpen ? null : menuKey);
+                              setExpandedSubmenu(null);
+                            }}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition hover:bg-ink-base hover:text-ink-primary"
                           >
                             <MoreVertical className="h-4 w-4" />
@@ -458,7 +495,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                                   boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
                                   transformOrigin: 'top right',
                                 }}
-                                className="absolute right-0 top-9 z-30 w-44 rounded-xl border border-ink-border p-1.5 backdrop-blur-xl"
+                                className="absolute right-0 top-9 z-30 w-48 rounded-xl border border-ink-border p-1.5 backdrop-blur-xl space-y-0.5"
                               >
                                 <button
                                   type="button"
@@ -507,19 +544,15 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                                       <Edit3 className="h-3.5 w-3.5 text-ink-secondary" /> Rename
                                     </button>
                                     <div className="my-1 border-t border-ink-border" />
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={async () => {
+                                    <HoldToConfirmButton
+                                      onConfirm={async () => {
                                         setOpenMenuId(null);
-                                        if (window.confirm(`Delete folder "${folder.name}"? Files will be kept unfiled.`)) {
-                                          await onDeleteFolder(folder.id);
-                                        }
+                                        await onDeleteFolder(folder.id);
                                       }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-danger hover:bg-ink-danger/10"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                                    </button>
+                                      label="Hold to Delete"
+                                      icon={<Trash2 className="h-3.5 w-3.5" />}
+                                      className="w-full justify-start rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-danger hover:bg-ink-danger/10"
+                                    />
                                   </>
                                 )}
                               </motion.div>
@@ -550,149 +583,314 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
         </div>
       )}
 
-      {/* Documents Grid — Click Opens Editor; Three-Dots Has Show Preview / Open / Download / Delete */}
-      <div className="space-y-3">
-        <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
-          Documents ({visibleDocs.length})
-        </h2>
-        {visibleDocs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-10 text-center text-xs text-ink-secondary">
-            No documents in this folder yet.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {visibleDocs.map((doc) => {
-              const parentFolder = folders.find((f) => f.id === doc.folderId);
-              const menuKey = `doc:${doc.id}`;
-              const menuOpen = openMenuId === menuKey;
-
-              return (
-                <div
-                  key={doc.id}
-                  className="mclm-card relative flex flex-col justify-between p-4 transition hover:border-ink-accent/45"
+      {/* Documents Section — ONLY shown after entering a folder (or searching) */}
+      {showDocsSection && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
+                Documents ({visibleDocs.length})
+              </h2>
+              {visibleDocs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleSelectAll}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-elevated px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary hover:text-ink-primary"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${badgeStyle(
-                        doc.fileType
-                      )}`}
-                    >
-                      {doc.fileType}
-                    </span>
+                  <span
+                    className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
+                      selectedIds.size === visibleDocs.length && visibleDocs.length > 0
+                        ? 'border-ink-accent bg-ink-accent text-ink-accent-contrast'
+                        : 'border-ink-border'
+                    }`}
+                  >
+                    {selectedIds.size === visibleDocs.length && visibleDocs.length > 0 && (
+                      <Check className="h-2.5 w-2.5" />
+                    )}
+                  </span>
+                  {selectedIds.size === visibleDocs.length ? 'Clear All' : 'Select All'}
+                </button>
+              )}
+            </div>
+          </div>
 
-                    <div
-                      className="relative"
-                      onClick={(e) => e.stopPropagation()}
+          {/* Bulk Action Bar (mirrors Research section) */}
+          {selectedIds.size > 0 && (
+            <div className="mclm-card flex flex-wrap items-center justify-between gap-2 border-ink-accent/40 bg-ink-accent/5 px-4 py-2.5">
+              <span className="font-mono text-xs font-semibold text-ink-primary">
+                {selectedIds.size} selected
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {isOwner && (
+                  <>
+                    <select
+                      aria-label="Bulk move target folder"
+                      value={bulkMoveTarget}
+                      onChange={(e) => setBulkMoveTarget(e.target.value)}
+                      className="rounded-lg border border-ink-border bg-ink-elevated px-2.5 py-1 text-xs text-ink-primary outline-none"
                     >
-                      <button
-                        type="button"
-                        aria-label={`Options for ${doc.title}`}
-                        aria-expanded={menuOpen}
-                        onClick={() => setOpenMenuId(menuOpen ? null : menuKey)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition hover:bg-ink-base hover:text-ink-primary"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
+                      <option value="">Move to…</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>{f.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!bulkMoveTarget}
+                      onClick={handleBulkMove}
+                      className="inline-flex items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2.5 py-1 text-xs font-semibold text-ink-primary hover:border-ink-accent/45 disabled:opacity-40"
+                    >
+                      <FolderInput className="h-3.5 w-3.5" /> Move
+                    </button>
+                    <HoldToConfirmButton
+                      onConfirm={handleBulkDelete}
+                      label="Hold to Delete Selected"
+                      icon={<Trash2 className="h-3.5 w-3.5" />}
+                      className="rounded-lg border border-ink-danger/35 bg-ink-danger/10 px-2.5 py-1 text-xs font-semibold text-ink-danger"
+                    />
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
 
-                      <AnimatePresence>
-                        {menuOpen && (
-                          <motion.div
-                            role="menu"
-                            initial={{ opacity: 0, scale: 0.94, y: -4 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.94, y: -4 }}
-                            transition={SPRING_SNAPPY}
-                            style={{
-                              backgroundColor: 'var(--ink-popover-bg)',
-                              boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
-                              transformOrigin: 'top right',
-                            }}
-                            className="absolute right-0 top-9 z-30 w-48 rounded-xl border border-ink-border p-1.5 backdrop-blur-xl"
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                setPreviewDoc(doc);
+          {visibleDocs.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-10 text-center text-xs text-ink-secondary">
+              No documents in this folder yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {visibleDocs.map((doc) => {
+                const parentFolder = folders.find((f) => f.id === doc.folderId);
+                const menuKey = `doc:${doc.id}`;
+                const menuOpen = openMenuId === menuKey;
+                const isSelected = selectedIds.has(doc.id);
+
+                return (
+                  <div
+                    key={doc.id}
+                    className={`mclm-card relative flex flex-col justify-between p-4 transition ${
+                      isSelected ? 'border-ink-accent ring-1 ring-ink-accent/40' : 'hover:border-ink-accent/45'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={`Select ${doc.title}`}
+                          onClick={() => toggleSelect(doc.id)}
+                          className={`flex h-5 w-5 items-center justify-center rounded border-2 transition ${
+                            isSelected
+                              ? 'border-ink-accent bg-ink-accent text-ink-accent-contrast'
+                              : 'border-ink-border bg-ink-base hover:border-ink-accent/60'
+                          }`}
+                        >
+                          {isSelected && <Check className="h-3 w-3" />}
+                        </button>
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${badgeStyle(
+                            doc.fileType
+                          )}`}
+                        >
+                          {doc.fileType}
+                        </span>
+                      </div>
+
+                      <div className="relative" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          aria-label={`Options for ${doc.title}`}
+                          aria-expanded={menuOpen}
+                          onClick={() => {
+                            setOpenMenuId(menuOpen ? null : menuKey);
+                            setExpandedSubmenu(null);
+                          }}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition hover:bg-ink-base hover:text-ink-primary"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
+
+                        <AnimatePresence>
+                          {menuOpen && (
+                            <motion.div
+                              role="menu"
+                              initial={{ opacity: 0, scale: 0.94, y: -4 }}
+                              animate={{ opacity: 1, scale: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.94, y: -4 }}
+                              transition={SPRING_SNAPPY}
+                              style={{
+                                backgroundColor: 'var(--ink-popover-bg)',
+                                boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
+                                transformOrigin: 'top right',
                               }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                              className="absolute right-0 top-9 z-30 w-56 rounded-xl border border-ink-border p-1.5 backdrop-blur-xl space-y-0.5"
                             >
-                              <Eye className="h-3.5 w-3.5 text-ink-accent" /> Show Preview
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                onOpenDocument(doc.id);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5 text-ink-secondary" />
-                              {isOwner && doc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                void handleDownloadDoc(doc);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
-                            >
-                              <Download className="h-3.5 w-3.5 text-ink-secondary" /> Download
-                            </button>
-                            {isOwner && (
-                              <>
-                                <div className="my-1 border-t border-ink-border" />
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={async () => {
-                                    setOpenMenuId(null);
-                                    if (window.confirm(`Delete "${doc.title}"?`)) {
-                                      await onDeleteDocument(doc.id);
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  setPreviewDoc(doc);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                              >
+                                <Eye className="h-3.5 w-3.5 text-ink-accent" /> Show Preview
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onOpenDocument(doc.id);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5 text-ink-secondary" />
+                                {isOwner && doc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  toggleSelect(doc.id);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                              >
+                                <Check className="h-3.5 w-3.5 text-ink-secondary" />
+                                {isSelected ? 'Deselect' : 'Select'}
+                              </button>
+
+                              {/* Download Format Picker */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedSubmenu(expandedSubmenu === 'download' ? null : 'download')
+                                }
+                                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                              >
+                                <span className="inline-flex items-center gap-2">
+                                  <Download className="h-3.5 w-3.5 text-ink-secondary" /> Download as…
+                                </span>
+                                <ChevronRight
+                                  className={`h-3.5 w-3.5 transition-transform ${
+                                    expandedSubmenu === 'download' ? 'rotate-90' : ''
+                                  }`}
+                                />
+                              </button>
+                              {expandedSubmenu === 'download' && (
+                                <div className="ml-4 space-y-0.5 rounded-lg border border-ink-border bg-ink-base/70 p-1">
+                                  {(['md', 'docx', 'pdf'] as const).map((fmt) => (
+                                    <button
+                                      key={fmt}
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        setExpandedSubmenu(null);
+                                        void handleDownloadAs(doc, fmt);
+                                      }}
+                                      className="flex w-full items-center justify-between rounded px-2 py-1 text-[11px] font-medium text-ink-primary hover:bg-ink-elevated"
+                                    >
+                                      <span>Download .{fmt}</span>
+                                      <span className="font-mono text-[9px] uppercase text-ink-accent">{fmt}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {/* Move to Folder (Owner only) */}
+                              {isOwner && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedSubmenu(expandedSubmenu === 'move' ? null : 'move')
                                     }
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-danger hover:bg-ink-danger/10"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" /> Delete
-                                </button>
-                              </>
-                            )}
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                                  >
+                                    <span className="inline-flex items-center gap-2">
+                                      <FolderInput className="h-3.5 w-3.5 text-ink-secondary" /> Move to Folder
+                                    </span>
+                                    <ChevronRight
+                                      className={`h-3.5 w-3.5 transition-transform ${
+                                        expandedSubmenu === 'move' ? 'rotate-90' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                  {expandedSubmenu === 'move' && (
+                                    <div className="ml-4 max-h-36 overflow-y-auto space-y-0.5 rounded-lg border border-ink-border bg-ink-base/70 p-1">
+                                      {folders
+                                        .filter((f) => f.id !== doc.folderId)
+                                        .map((f) => (
+                                          <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={async () => {
+                                              setOpenMenuId(null);
+                                              setExpandedSubmenu(null);
+                                              await onMoveDocument(doc.id, f.id);
+                                            }}
+                                            className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] text-ink-primary hover:bg-ink-elevated truncate"
+                                          >
+                                            <Folder className="h-3 w-3 shrink-0 text-ink-accent" />
+                                            <span className="truncate">{f.name}</span>
+                                          </button>
+                                        ))}
+                                    </div>
+                                  )}
+
+                                  <div className="my-1 border-t border-ink-border" />
+                                  <HoldToConfirmButton
+                                    onConfirm={async () => {
+                                      setOpenMenuId(null);
+                                      await onDeleteDocument(doc.id);
+                                    }}
+                                    label="Hold to Delete"
+                                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                                    className="w-full justify-start rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-danger hover:bg-ink-danger/10"
+                                  />
+                                </>
+                              )}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenDocument(doc.id)}
+                      className="mt-2.5 flex flex-1 flex-col items-start text-left"
+                    >
+                      <h3 className="font-heading text-sm sm:text-base font-bold text-ink-primary hover:text-ink-accent transition-colors line-clamp-2">
+                        {doc.title}
+                      </h3>
+                      <p className="mt-1.5 text-xs text-ink-secondary line-clamp-2">
+                        {doc.summary || 'Click to open document.'}
+                      </p>
+                    </button>
+
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink-border pt-2 font-mono text-[10px] text-ink-tertiary">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <FileText className="h-3 w-3 shrink-0" />
+                        {parentFolder?.name || 'Root'}
+                      </span>
+                      <span>{formatBytes(doc.fileSizeBytes)}</span>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenDocument(doc.id)}
-                    className="mt-2.5 flex flex-1 flex-col items-start text-left"
-                  >
-                    <h3 className="font-heading text-sm sm:text-base font-bold text-ink-primary hover:text-ink-accent transition-colors line-clamp-2">
-                      {doc.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs text-ink-secondary line-clamp-2">
-                      {doc.summary || 'Click to open document.'}
-                    </p>
-                  </button>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink-border pt-2 font-mono text-[10px] text-ink-tertiary">
-                    <span className="inline-flex items-center gap-1 truncate">
-                      <FileText className="h-3 w-3 shrink-0" />
-                      {parentFolder?.name || 'Root'}
-                    </span>
-                    <span>{formatBytes(doc.fileSizeBytes)}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Show Preview Modal */}
       <AnimatePresence>
@@ -883,8 +1081,8 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    { type: 'md', label: 'Markdown (.md)', desc: 'Split editor & preview' },
-                    { type: 'docx', label: 'Document (.docx)', desc: 'Rich WYSIWYG editor' },
+                    { type: 'md', label: 'Markdown (.md)', desc: 'Split editor & A4 preview' },
+                    { type: 'docx', label: 'Document (.docx)', desc: 'Rich WYSIWYG A4 editor' },
                   ] as const
                 ).map((opt) => (
                   <button
