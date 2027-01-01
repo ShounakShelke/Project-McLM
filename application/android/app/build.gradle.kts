@@ -18,6 +18,9 @@ val supabaseAnonKey: String = localProps.getProperty("SUPABASE_ANON_KEY")
     ?: System.getenv("SUPABASE_ANON_KEY")
     ?: ""
 val skipRustBuild: Boolean = project.findProperty("skipRustBuild")?.toString()?.toBoolean() ?: false
+val rustWorkspaceDir = rootProject.file("..")
+val jniOutDir = project.file("src/main/jniLibs")
+val uniffiOutDir = project.layout.buildDirectory.dir("generated/uniffi")
 
 android {
     namespace = "com.shounakshelke.mclm"
@@ -54,7 +57,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDirs("src/main/java", "build/generated/uniffi")
+            java.srcDirs("src/main/java", uniffiOutDir.get().asFile)
             jniLibs.srcDirs("src/main/jniLibs")
         }
     }
@@ -65,10 +68,6 @@ android {
         }
     }
 }
-
-val rustWorkspaceDir = rootProject.file("..")
-val jniOutDir = project.file("src/main/jniLibs")
-val uniffiOutDir = project.layout.buildDirectory.dir("generated/uniffi")
 
 val buildRustCore by tasks.registering(Exec::class) {
     onlyIf { !skipRustBuild }
@@ -93,6 +92,7 @@ val generateUniffiBindings by tasks.registering(Exec::class) {
         "cargo", "run", "-p", "mclm-ffi", "--features", "bindgen", "--bin", "uniffi-bindgen", "--",
         "generate", "--library", soPath,
         "--language", "kotlin",
+        "--no-format",
         "--out-dir", uniffiOutDir.get().asFile.absolutePath
     )
 }

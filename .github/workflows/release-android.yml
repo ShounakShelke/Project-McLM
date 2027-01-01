@@ -84,11 +84,29 @@ jobs:
       - name: Generate Kotlin UniFFI bindings
         working-directory: application
         run: |
+          rm -rf android/app/build/generated/uniffi
           mkdir -p android/app/build/generated/uniffi
+          SO_PATH="android/app/src/main/jniLibs/arm64-v8a/libmclm_ffi.so"
+          ls -lh "$SO_PATH"
           cargo run -p mclm-ffi --features bindgen --bin uniffi-bindgen -- generate \
-            --library android/app/src/main/jniLibs/arm64-v8a/libmclm_ffi.so \
+            --library "$SO_PATH" \
             --language kotlin \
+            --no-format \
             --out-dir android/app/build/generated/uniffi
+          echo "=== Generated UniFFI files ==="
+          find android/app/build/generated/uniffi -type f
+          KT_FILE="$(find android/app/build/generated/uniffi -name '*.kt' | head -n 1 || true)"
+          if [[ -z "$KT_FILE" ]]; then
+            echo "::error::uniffi-bindgen generated no .kt files from $SO_PATH"
+            python3 -c "import subprocess, sys; print(subprocess.check_output(['nm', '-D', '--defined-only', sys.argv[1]], text=True)[:4000])" "$SO_PATH" || true
+            exit 1
+          fi
+          echo "=== Preview: $KT_FILE ==="
+          head -n 25 "$KT_FILE"
+          # Move into src/main/java (no duplicates) so AGP/Kotlin definitely compiles it under -PskipRustBuild=true
+          rm -rf android/app/src/main/java/uniffi
+          cp -r android/app/build/generated/uniffi/uniffi android/app/src/main/java/uniffi
+          rm -rf android/app/build/generated/uniffi
 
       - name: Write local.properties for Gradle
         run: |
