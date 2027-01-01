@@ -11,7 +11,7 @@ interface LibraryStudioViewProps {
   activeDocId: string | null;
   isOwner: boolean;
   onSelectDocument: (docId: string) => void;
-  onBackToHome: () => void;
+  onBackToHome: (folderId: string | null) => void;
   onSaveContent: (docId: string, contentText: string, title?: string) => Promise<void>;
   onSavePdfToLibrary: (sourceDoc: LibraryDocument, pdfBlob: Blob, title: string) => Promise<void>;
   onMoveFolder: (docId: string, folderId: string | null) => Promise<void>;
@@ -53,7 +53,7 @@ export const LibraryStudioView: React.FC<LibraryStudioViewProps> = ({
           <h2 className="font-heading text-xl font-bold text-ink-primary">No document selected</h2>
           <button
             type="button"
-            onClick={onBackToHome}
+            onClick={() => onBackToHome(null)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-ink-accent px-4 py-2 text-xs font-semibold text-ink-accent-contrast"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Library Home
@@ -74,7 +74,7 @@ export const LibraryStudioView: React.FC<LibraryStudioViewProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
             type="button"
-            onClick={onBackToHome}
+            onClick={() => onBackToHome(activeFolder?.id || null)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-ink-border bg-ink-elevated px-3 py-1.5 font-semibold text-ink-secondary hover:border-ink-accent/45 hover:text-ink-primary"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

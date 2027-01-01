@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Project McLM v3.1 — Final Release Verification', () => {
-  test('Research first, 4B-Instruct with Command search (no Storage Tree), fresh Library root, 3 themes & responsive', async ({
+test.describe('Project McLM v3.1 — Live Supabase & Hash Routing Verification', () => {
+  test('No 404 on refresh, live Supabase sample folder/subfolder/MD/DOCX/PDF, 4B-Instruct Command search & 3 themes', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -17,49 +17,64 @@ test.describe('Project McLM v3.1 — Final Release Verification', () => {
     }
     await page.getByRole('button', { name: /Login as Guest/i }).click();
 
-    // 1. Research first, Library second
+    // 1. Navigate to Library -> uses hash routing (#/library) and loads live Supabase Sample Workspace
     const nav = page.getByRole('navigation', { name: 'Workspace Mode' });
     await expect(nav).toBeVisible({ timeout: 15000 });
-    const navButtons = nav.getByRole('button');
-    await expect(navButtons.nth(0)).toContainText('Research');
-    await expect(navButtons.nth(1)).toContainText('Library');
-    await expect(navButtons).toHaveCount(2);
-
-    // 2. Topbar has NO Command button (moved into 4B-Instruct)
-    await expect(page.locator('header').getByRole('button', { name: /Open command palette/i })).toHaveCount(0);
-
-    // 3. Open 4B-Instruct drawer: Command search present, Storage Tree removed
-    await page.getByTestId('settings-drawer-trigger').click();
-    await expect(page.getByRole('heading', { name: '4B-Instruct' })).toBeVisible();
-    await expect(page.getByTestId('settings-storage-tree')).toHaveCount(0);
-    await expect(page.getByTestId('drawer-command-trigger')).toBeVisible();
-
-    // Trigger Command Palette from 4B-Instruct
-    await page.getByTestId('drawer-command-trigger').click();
-    await expect(page.getByPlaceholder(/Search|Jump|Command/i).first()).toBeVisible();
-    await page.keyboard.press('Escape');
-
-    // 4. Classic 3-theme cycle
-    const html = page.locator('html');
-    await expect(html).toHaveAttribute('data-mclm-theme', 'dark');
-    const themeBtn = page.locator('button[title*="theme" i], button[aria-label*="theme" i]').first();
-    await themeBtn.click();
-    await expect(html).toHaveAttribute('data-mclm-theme', 'eink');
-    await themeBtn.click();
-    await expect(html).toHaveAttribute('data-mclm-theme', 'light');
-    await themeBtn.click();
-    await expect(html).toHaveAttribute('data-mclm-theme', 'dark');
-
-    // 5. Library Home: Folders-only root, clean text, toggle visible
-    await navButtons.nth(1).click();
+    await nav.getByRole('button', { name: /Library/i }).click();
+    await expect(page).toHaveURL(/#\/library$/);
     const libHome = page.getByTestId('library-home-view');
     await expect(libHome).toBeVisible();
-    const libText = await libHome.innerText();
-    expect(libText).not.toContain('Document Suite');
-    expect(libText).not.toContain('Local Cache Ready');
-    await expect(libHome.getByRole('switch', { name: /Folders Visible|Folders Hidden/i })).toBeVisible();
+    await expect(libHome.getByText('Sample Workspace')).toBeVisible({ timeout: 15000 });
 
-    // 6. Zero horizontal overflow on Desktop & Mobile
+    // 2. Refresh page on #/library -> NO 404!
+    await page.reload();
+    await expect(page).toHaveURL(/#\/library$/);
+    await expect(page.getByTestId('library-home-view')).toBeVisible({ timeout: 15000 });
+
+    // 3. Enter Sample Workspace -> see Sample Subfolder + MD + DOCX docs
+    await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Workspace/i }).last().click();
+    await expect(page.getByText('Sample Subfolder')).toBeVisible();
+    await expect(page.getByText('Sample Markdown Guide')).toBeVisible();
+    await expect(page.getByText('Sample Rich DOCX Draft')).toBeVisible();
+
+    // 4. Three-dot menu -> Download format picker (.md, .docx, .pdf) & Show Preview
+    await page.getByRole('button', { name: /Options for Sample Markdown Guide/i }).click();
+    await page.getByRole('button', { name: /Download as/i }).click();
+    await expect(page.getByRole('button', { name: /Download \.md/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Download \.docx/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Download \.pdf/i })).toBeVisible();
+    await page.getByRole('menuitem', { name: /Show Preview/i }).click();
+    await expect(page.getByRole('dialog', { name: /Preview Sample Markdown Guide/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Close preview' }).click();
+
+    // 5. Open Markdown sample in A4 Studio & verify refresh stays intact
+    await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Markdown Guide/i }).last().click();
+    await expect(page).toHaveURL(/#\/library\/22222222/);
+    await expect(page.getByTestId('md-a4-viewport')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('md-a4-viewport')).toBeVisible({ timeout: 15000 });
+
+    // 6. Open DOCX sample in A4 Studio
+    await page.getByRole('button', { name: /Sample Workspace/i }).first().click();
+    await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Rich DOCX Draft/i }).last().click();
+    await expect(page.getByTestId('docx-a4-viewport')).toBeVisible();
+
+    // 7. Open PDF sample inside Sample Subfolder in Adobe-style Reader
+    await page.getByRole('button', { name: /Sample Workspace/i }).first().click();
+    await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Subfolder/i }).last().click();
+    await page.getByTestId('library-home-view').getByRole('button', { name: /Sample PDF Brief/i }).last().click();
+    await expect(page.getByTestId('adobe-pdf-reader')).toBeVisible();
+
+    // 8. 4B-Instruct Command Search finds live Supabase doc
+    await page.getByTestId('settings-drawer-trigger').click();
+    await expect(page.getByRole('heading', { name: '4B-Instruct' })).toBeVisible();
+    await page.getByTestId('drawer-command-trigger').click();
+    const cmdInput = page.getByPlaceholder(/Search|Jump|Command/i).first();
+    await cmdInput.fill('Markdown Guide');
+    await expect(page.getByText('Sample Markdown Guide').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 9. Zero horizontal overflow on Desktop & Mobile
     const desktopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
     );

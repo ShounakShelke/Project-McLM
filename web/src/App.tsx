@@ -65,12 +65,12 @@ function readGuestFlag(): boolean {
 }
 
 function parseRouteFromLocation(): { mode: AppMode; docId: string | null } {
-  const path = (window.location.pathname || '/').toLowerCase();
-  if (path.startsWith('/library/')) {
-    const id = decodeURIComponent(window.location.pathname.slice('/library/'.length).split('/')[0]);
+  const hash = (window.location.hash || '').replace(/^#/, '');
+  if (hash.startsWith('/library/')) {
+    const id = decodeURIComponent(hash.slice('/library/'.length).split('/')[0]);
     return { mode: 'library', docId: id || null };
   }
-  if (path === '/library') return { mode: 'library', docId: null };
+  if (hash === '/library') return { mode: 'library', docId: null };
   return { mode: 'research', docId: null };
 }
 
@@ -116,28 +116,28 @@ export const App: React.FC = () => {
     setActiveDocId(nextDocId);
     setPreference('activeMode', nextMode);
     try {
-      const target =
+      const targetHash =
         nextMode === 'library'
           ? nextDocId
-            ? `/library/${encodeURIComponent(nextDocId)}`
-            : '/library'
-          : '/';
-      if (window.location.pathname !== target) {
-        window.history.pushState({ mode: nextMode, docId: nextDocId }, '', target);
+            ? `#/library/${encodeURIComponent(nextDocId)}`
+            : '#/library'
+          : '#/';
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
       }
     } catch {
-      // Ignore pushState restrictions
+      // Ignore hash restrictions
     }
   }, []);
 
   useEffect(() => {
-    const onPop = () => {
+    const onHash = () => {
       const r = parseRouteFromLocation();
       setMode(r.mode);
       setActiveDocId(r.docId);
     };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   // Classic v3.0 3-way theme class sync (Light / Dark / E-Ink)
@@ -751,7 +751,10 @@ export const App: React.FC = () => {
                     activeDocId={activeDocId}
                     isOwner={isOwner}
                     onSelectDocument={(docId) => navigateTo('library', docId)}
-                    onBackToHome={() => navigateTo('library', null)}
+                    onBackToHome={(folderId) => {
+                      setActiveFolderId(folderId);
+                      navigateTo('library', null);
+                    }}
                     onSaveContent={handleSaveDocContent}
                     onSavePdfToLibrary={handleSavePdfToLibrary}
                     onMoveFolder={handleMoveDocFolder}
