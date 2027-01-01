@@ -36,6 +36,7 @@ interface PaperRow {
   colab_url: string;
   drive_url: string;
   github_url: string;
+  overleaf_url: string;
   dataset_notes: string;
   methodology_notes: string;
   links: ExternalLink[] | null;
@@ -124,6 +125,7 @@ function mapPaperFromRow(r: PaperRow): Paper {
     colabUrl: r.colab_url ?? '',
     driveUrl: r.drive_url ?? '',
     githubUrl: r.github_url ?? '',
+    overleafUrl: r.overleaf_url ?? '',
     datasetNotes: r.dataset_notes ?? '',
     methodologyNotes: r.methodology_notes ?? '',
     links: Array.isArray(r.links) ? r.links : [],
@@ -147,6 +149,7 @@ function mapPaperToRow(p: Paper): PaperRow {
     colab_url: p.colabUrl || '',
     drive_url: p.driveUrl || '',
     github_url: p.githubUrl || '',
+    overleaf_url: p.overleafUrl || '',
     dataset_notes: p.datasetNotes || '',
     methodology_notes: p.methodologyNotes || '',
     links: Array.isArray(p.links) ? p.links : [],

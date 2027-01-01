@@ -6,7 +6,6 @@ import { LibraryStudioView } from './components/LibraryStudioView';
 import { LoginPage } from './components/LoginPage';
 import { Navbar } from './components/Navbar';
 import { ResearchView } from './components/ResearchView';
-import { StorageTreePopover } from './components/library/StorageTreePopover';
 import { CommandPalette } from './components/ui/CommandPalette';
 import {
   AmbientInkOrbs,
@@ -72,8 +71,7 @@ function parseRouteFromLocation(): { mode: AppMode; docId: string | null } {
     return { mode: 'library', docId: id || null };
   }
   if (path === '/library') return { mode: 'library', docId: null };
-  if (path.startsWith('/research')) return { mode: 'research', docId: null };
-  return { mode: 'home', docId: null };
+  return { mode: 'research', docId: null };
 }
 
 export const App: React.FC = () => {
@@ -84,9 +82,9 @@ export const App: React.FC = () => {
   const [dbError, setDbError] = useState<string | null>(null);
   const [sessionRole, setSessionRole] = useState<SessionRole | null>(null);
   const [mode, setMode] = useState<AppMode>(() => {
-    if (initialRoute.mode !== 'home') return initialRoute.mode;
-    const saved = getPreference<string>('activeMode', 'home');
-    return saved === 'library' || saved === 'research' ? saved : 'home';
+    if (initialRoute.mode === 'library') return 'library';
+    const saved = getPreference<string>('activeMode', 'research');
+    return saved === 'library' ? 'library' : 'research';
   });
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = getPreference<string>('theme', 'dark');
@@ -94,7 +92,6 @@ export const App: React.FC = () => {
   });
   const [backupOpen, setBackupOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [treeOpen, setTreeOpen] = useState(false);
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -115,10 +112,9 @@ export const App: React.FC = () => {
 
   const isOwner = sessionRole === 'shounak';
 
-  // Push URL state cleanly
   const navigateTo = useCallback((nextMode: AppMode, nextDocId: string | null = null) => {
     setMode(nextMode);
-    if (nextDocId !== undefined) setActiveDocId(nextDocId);
+    setActiveDocId(nextDocId);
     setPreference('activeMode', nextMode);
     try {
       const target =
@@ -126,9 +122,7 @@ export const App: React.FC = () => {
           ? nextDocId
             ? `/library/${encodeURIComponent(nextDocId)}`
             : '/library'
-          : nextMode === 'research'
-            ? '/research'
-            : '/';
+          : '/';
       if (window.location.pathname !== target) {
         window.history.pushState({ mode: nextMode, docId: nextDocId }, '', target);
       }
@@ -141,31 +135,29 @@ export const App: React.FC = () => {
     const onPop = () => {
       const r = parseRouteFromLocation();
       setMode(r.mode);
-      if (r.docId) setActiveDocId(r.docId);
+      setActiveDocId(r.docId);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Sync 3-way theme class (Carbon Dark / Paper Light / Dark E-Ink)
+  // Classic v3.0 3-way theme class sync (Light / Dark / E-Ink)
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('dark', 'light', 'eink');
+    root.classList.remove('dark', 'light', 'eink', 'ink-theme');
     if (theme === 'dark') root.classList.add('dark');
-    else if (theme === 'light') root.classList.add('light');
-    else root.classList.add('eink');
+    else if (theme === 'eink') root.classList.add('eink');
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        theme === 'dark' ? '#000000' : theme === 'eink' ? '#141413' : '#FFFFFF'
+        theme === 'dark' ? '#06070A' : theme === 'eink' ? '#141413' : '#F6F7FA'
       );
     }
     setPreference('theme', theme);
   }, [theme]);
 
-  // Semantic metadata for mobile & tooling
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-mclm-app', 'Project McLM');
@@ -190,23 +182,19 @@ export const App: React.FC = () => {
     };
   }, [theme, mode, sessionRole, folders.length, libraryDocs.length, data]);
 
-  // Keyboard shortcuts: Cmd/Ctrl+K (Command Palette), Cmd/Ctrl+B (Storage Tree)
+  // Command Palette shortcut (Cmd/Ctrl+K)
   useEffect(() => {
     if (!sessionRole) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((prev) => !prev);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        setTreeOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [sessionRole]);
 
-  // Restore session (Supabase Auth owner OR Guest flag)
   useEffect(() => {
     let active = true;
     (async () => {
@@ -261,7 +249,6 @@ export const App: React.FC = () => {
         if (wsRes.status === 'fulfilled') {
           setData(wsRes.value);
         } else {
-          // Non-fatal so Library & Home Gallery still work seamlessly
           console.warn('Research workspace load skipped:', wsRes.reason);
         }
 
@@ -290,7 +277,7 @@ export const App: React.FC = () => {
   }, [authReady, sessionRole, loadWorkspace]);
 
   const handleToggleTheme = () => {
-    setTheme((t) => (t === 'dark' ? 'light' : t === 'light' ? 'eink' : 'dark'));
+    setTheme((t) => (t === 'dark' ? 'eink' : t === 'eink' ? 'light' : 'dark'));
   };
 
   const handleEnterGuest = () => {
@@ -315,11 +302,10 @@ export const App: React.FC = () => {
     }
     setSessionRole(null);
     setBackupOpen(false);
-    setTreeOpen(false);
     setSelectedPaperId(null);
   };
 
-  // --- Library Folder & Document CRUD (Owner Only) ---
+  // --- Library Folder & Document CRUD ---
   const handleCreateFolder = async (
     name: string,
     category: LibraryFolderCategory,
@@ -332,7 +318,6 @@ export const App: React.FC = () => {
       name,
       category,
       parentId,
-      colorTag: '#E80020',
       createdAt: now,
       updatedAt: now,
     };
@@ -520,12 +505,10 @@ export const App: React.FC = () => {
     if (!isOwner) return;
     const next = await deleteDocumentRecord(docId, libraryDocs);
     setLibraryDocs(next);
-    if (activeDocId === docId) {
-      setActiveDocId(next[0]?.id || null);
-    }
+    if (activeDocId === docId) setActiveDocId(null);
   };
 
-  // --- Research Workspace Mutations (Preserved) ---
+  // --- Research Workspace Mutations (Exact v3.0 behavior) ---
   const withMutationLock = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
     inFlightMutationsRef.current += 1;
     mutationVersionRef.current += 1;
@@ -683,11 +666,11 @@ export const App: React.FC = () => {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative flex min-h-screen flex-col overflow-x-clip">
-        <AmbientInkOrbs mode={mode} active={commandOpen || backupOpen || treeOpen} />
+        <AmbientInkOrbs mode={mode} active={commandOpen || backupOpen} />
 
         <Navbar
           mode={mode}
-          onModeChange={(nextMode) => navigateTo(nextMode, nextMode === 'library' ? activeDocId : null)}
+          onModeChange={(nextMode) => navigateTo(nextMode, null)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           role={sessionRole}
@@ -696,35 +679,7 @@ export const App: React.FC = () => {
           onSync={() => loadWorkspace({ silent: true })}
           onOpenBackup={() => setBackupOpen(true)}
           onOpenCommand={() => setCommandOpen(true)}
-          onToggleTree={() => setTreeOpen((v) => !v)}
-          treeOpen={treeOpen}
           onSignOut={handleSignOut}
-        />
-
-        {/* Floating Liquid Glass Storage Tree Popup */}
-        <StorageTreePopover
-          open={treeOpen}
-          onClose={() => setTreeOpen(false)}
-          folders={folders}
-          documents={libraryDocs}
-          activeDocId={activeDocId}
-          activeFolderId={activeFolderId}
-          isOwner={isOwner}
-          onSelectFolder={(fId) => {
-            setActiveFolderId(fId);
-            navigateTo('home');
-          }}
-          onSelectDocument={(docId) => navigateTo('library', docId)}
-          onQuickCreateSubfolder={
-            isOwner
-              ? (parentId) => handleCreateFolder('New Folder', 'Research', parentId)
-              : undefined
-          }
-          onQuickCreateDoc={
-            isOwner
-              ? (folderId, fileType) => handleCreateDocument('Untitled Document', fileType, folderId)
-              : undefined
-          }
         />
 
         <main className="flex-1 pb-24 sm:pb-6">
@@ -743,49 +698,12 @@ export const App: React.FC = () => {
           ) : (
             <AnimatePresence mode="wait">
               <motion.div
-                key={mode}
+                key={mode === 'library' && activeDocId ? 'library-editor' : mode}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={SPRING_FLUID}
               >
-                {mode === 'home' && (
-                  <HomeGalleryView
-                    folders={folders}
-                    documents={libraryDocs}
-                    activeFolderId={activeFolderId}
-                    isOwner={isOwner}
-                    syncSource={syncSource}
-                    onSelectFolder={(id) => setActiveFolderId(id)}
-                    onOpenDocument={(docId) => navigateTo('library', docId)}
-                    onCreateFolder={handleCreateFolder}
-                    onRenameFolder={handleRenameFolder}
-                    onDeleteFolder={handleDeleteFolder}
-                    onCreateDocument={handleCreateDocument}
-                    onUploadDocument={handleUploadDocument}
-                    onDeleteDocument={handleDeleteDocument}
-                  />
-                )}
-
-                {mode === 'library' && (
-                  <LibraryStudioView
-                    folders={folders}
-                    documents={libraryDocs}
-                    activeDocId={activeDocId}
-                    isOwner={isOwner}
-                    onSelectDocument={(docId) => navigateTo('library', docId)}
-                    onBackToFolder={(fId) => {
-                      setActiveFolderId(fId);
-                      navigateTo('home');
-                    }}
-                    onOpenTree={() => setTreeOpen(true)}
-                    onSaveContent={handleSaveDocContent}
-                    onSavePdfToLibrary={handleSavePdfToLibrary}
-                    onMoveFolder={handleMoveDocFolder}
-                    onDeleteDocument={handleDeleteDocument}
-                  />
-                )}
-
                 {mode === 'research' && (
                   <ResearchView
                     tracks={data.tracks}
@@ -808,6 +726,39 @@ export const App: React.FC = () => {
                     onBulkDeleteSurveys={handleBulkDeleteSurveys}
                   />
                 )}
+
+                {mode === 'library' && !activeDocId && (
+                  <HomeGalleryView
+                    folders={folders}
+                    documents={libraryDocs}
+                    activeFolderId={activeFolderId}
+                    isOwner={isOwner}
+                    syncSource={syncSource}
+                    onSelectFolder={(id) => setActiveFolderId(id)}
+                    onOpenDocument={(docId) => navigateTo('library', docId)}
+                    onCreateFolder={handleCreateFolder}
+                    onRenameFolder={handleRenameFolder}
+                    onDeleteFolder={handleDeleteFolder}
+                    onCreateDocument={handleCreateDocument}
+                    onUploadDocument={handleUploadDocument}
+                    onDeleteDocument={handleDeleteDocument}
+                  />
+                )}
+
+                {mode === 'library' && activeDocId && (
+                  <LibraryStudioView
+                    folders={folders}
+                    documents={libraryDocs}
+                    activeDocId={activeDocId}
+                    isOwner={isOwner}
+                    onSelectDocument={(docId) => navigateTo('library', docId)}
+                    onBackToHome={() => navigateTo('library', null)}
+                    onSaveContent={handleSaveDocContent}
+                    onSavePdfToLibrary={handleSavePdfToLibrary}
+                    onMoveFolder={handleMoveDocFolder}
+                    onDeleteDocument={handleDeleteDocument}
+                  />
+                )}
               </motion.div>
             </AnimatePresence>
           )}
@@ -820,28 +771,34 @@ export const App: React.FC = () => {
           papers={data.papers}
           surveys={data.surveys}
           libraryDocs={libraryDocs}
-          onNavigateMode={(m) => navigateTo(m)}
+          onNavigateMode={(m) => navigateTo(m, null)}
           onSelectPaper={(id) => {
             setSelectedPaperId(id);
-            navigateTo('research');
+            navigateTo('research', null);
           }}
           onOpenLibraryDoc={(doc) => navigateTo('library', doc.id)}
           onSync={() => loadWorkspace({ silent: true })}
-          onOpenSettings={isOwner ? () => setBackupOpen(true) : undefined}
+          onOpenSettings={() => setBackupOpen(true)}
         />
 
-        {isOwner && (
-          <BackupDrawer
-            open={backupOpen}
-            onClose={() => setBackupOpen(false)}
-            data={data}
-            theme={theme}
-            lastSyncedAt={lastSyncedAt}
-            libraryCount={libraryDocs.length}
-            draftCount={folders.length}
-            onRestoreData={handleImportWorkspace}
-          />
-        )}
+        <BackupDrawer
+          open={backupOpen}
+          onClose={() => setBackupOpen(false)}
+          data={data}
+          theme={theme}
+          lastSyncedAt={lastSyncedAt}
+          libraryCount={libraryDocs.length}
+          draftCount={folders.length}
+          folders={folders}
+          libraryDocs={libraryDocs}
+          isOwner={isOwner}
+          onSelectFolder={(fId) => {
+            setActiveFolderId(fId);
+            navigateTo('library', null);
+          }}
+          onOpenDocument={(docId) => navigateTo('library', docId)}
+          onRestoreData={handleImportWorkspace}
+        />
       </div>
     </MotionConfig>
   );

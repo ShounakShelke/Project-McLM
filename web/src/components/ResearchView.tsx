@@ -831,6 +831,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
       colabUrl: '',
       driveUrl: '',
       githubUrl: '',
+      overleafUrl: '',
       datasetNotes: '',
       methodologyNotes: '',
       links: [],
@@ -1328,7 +1329,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                           id: 'papers-bib',
                           label: 'BibTeX Citations',
                           ext: '.bib',
-                          description: 'Ready for Library Studio',
+                          description: 'Ready for Overleaf / LM-Studio',
                           onDownload: () =>
                             downloadBibtex(
                               buildPapersBibtex(selectedPaperObjects),

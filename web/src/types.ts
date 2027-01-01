@@ -1,4 +1,4 @@
-export type AppMode = 'home' | 'library' | 'research';
+export type AppMode = 'research' | 'library';
 export type ResearchSubTab = 'tracks' | 'surveys';
 export type ThemeMode = 'light' | 'dark' | 'eink';
 export type SessionRole = 'shounak' | 'guest';
@@ -70,6 +70,7 @@ export interface Paper {
   colabUrl: string;
   driveUrl: string;
   githubUrl: string;
+  overleafUrl?: string;
   datasetNotes: string;
   methodologyNotes: string;
   links: ExternalLink[];
