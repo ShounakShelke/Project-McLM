@@ -152,7 +152,7 @@ fn map_doc(d: CoreDocMeta) -> FfiDocumentMeta {
     }
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn init_app(
     db_path: String,
     files_dir: String,
@@ -202,7 +202,7 @@ pub async fn init_app(
     Ok(status)
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn auth_sign_in(email: String, password: String) -> Result<FfiUserProfile, MclmError> {
     let auth = {
         let guard = STATE.lock().unwrap();
@@ -226,7 +226,7 @@ pub async fn auth_sign_in(email: String, password: String) -> Result<FfiUserProf
     Ok(profile)
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn auth_sign_up(
     email: String,
     password: String,
@@ -254,7 +254,7 @@ pub async fn auth_sign_up(
     Ok(profile)
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn auth_sign_out() -> Result<(), MclmError> {
     let (auth, token) = {
         let mut guard = STATE.lock().unwrap();
@@ -269,7 +269,7 @@ pub async fn auth_sign_out() -> Result<(), MclmError> {
     Ok(())
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn list_documents(filter: FfiDocFilter) -> Result<Vec<FfiDocumentMeta>, MclmError> {
     let guard = STATE.lock().unwrap();
     let st = guard.as_ref().ok_or(MclmError::NotInitialized)?;
@@ -286,7 +286,7 @@ pub async fn list_documents(filter: FfiDocFilter) -> Result<Vec<FfiDocumentMeta>
     Ok(docs.into_iter().map(map_doc).collect())
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn sync_now() -> Result<FfiSyncReport, MclmError> {
     let (sync, token) = {
         let guard = STATE.lock().unwrap();
@@ -311,7 +311,7 @@ pub async fn sync_now() -> Result<FfiSyncReport, MclmError> {
     })
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn pdf_open(doc_id: String) -> Result<FfiPdfHandle, MclmError> {
     let mut guard = STATE.lock().unwrap();
     let st = guard.as_mut().ok_or(MclmError::NotInitialized)?;
@@ -336,7 +336,7 @@ pub async fn pdf_open(doc_id: String) -> Result<FfiPdfHandle, MclmError> {
     Ok(out)
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn pdf_render_tile(
     handle_id: String,
     page: u32,
@@ -359,7 +359,7 @@ pub async fn pdf_render_tile(
         .map_err(|e| MclmError::Pdf { msg: e.to_string() })
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn pdf_extract_reflow_text(
     handle_id: String,
     page: u32,
@@ -382,7 +382,7 @@ pub async fn pdf_extract_reflow_text(
         .collect())
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn pdf_add_annotation(
     doc_id: String,
     annotation: FfiAnnotationInput,
@@ -418,7 +418,7 @@ pub async fn pdf_add_annotation(
     })
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn doc_open(doc_id: String) -> Result<FfiDocSnapshot, MclmError> {
     let mut guard = STATE.lock().unwrap();
     let st = guard.as_mut().ok_or(MclmError::NotInitialized)?;
@@ -459,7 +459,7 @@ pub async fn doc_open(doc_id: String) -> Result<FfiDocSnapshot, MclmError> {
     })
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn doc_apply_edit(
     doc_id: String,
     op: FfiEditOperation,
@@ -499,7 +499,7 @@ pub async fn doc_apply_edit(
     })
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 pub async fn doc_save_and_queue_sync(doc_id: String) -> Result<(), MclmError> {
     let guard = STATE.lock().unwrap();
     let st = guard.as_ref().ok_or(MclmError::NotInitialized)?;

@@ -11,8 +11,13 @@ val localProps = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val supabaseUrl: String = localProps.getProperty("SUPABASE_URL") ?: ""
-val supabaseAnonKey: String = localProps.getProperty("SUPABASE_ANON_KEY") ?: ""
+val supabaseUrl: String = localProps.getProperty("SUPABASE_URL")
+    ?: System.getenv("SUPABASE_URL")
+    ?: ""
+val supabaseAnonKey: String = localProps.getProperty("SUPABASE_ANON_KEY")
+    ?: System.getenv("SUPABASE_ANON_KEY")
+    ?: ""
+val skipRustBuild: Boolean = project.findProperty("skipRustBuild")?.toString()?.toBoolean() ?: false
 
 android {
     namespace = "com.shounakshelke.mclm"
@@ -22,8 +27,8 @@ android {
         applicationId = "com.shounakshelke.mclm"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 315
+        versionName = "3.1.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -66,19 +71,21 @@ val jniOutDir = project.file("src/main/jniLibs")
 val uniffiOutDir = project.layout.buildDirectory.dir("generated/uniffi")
 
 val buildRustCore by tasks.registering(Exec::class) {
+    onlyIf { !skipRustBuild }
     workingDir = rustWorkspaceDir
     commandLine(
         "cargo", "ndk",
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
         "-o", jniOutDir.absolutePath,
-        "build", "--release",
+        "build", "--release", "--lib",
         "--manifest-path", "${rustWorkspaceDir.absolutePath}/Cargo.toml",
         "-p", "mclm-ffi"
     )
 }
 
 val generateUniffiBindings by tasks.registering(Exec::class) {
+    onlyIf { !skipRustBuild }
     dependsOn(buildRustCore)
     workingDir = rustWorkspaceDir
     val soPath = "${jniOutDir.absolutePath}/arm64-v8a/libmclm_ffi.so"
@@ -91,7 +98,9 @@ val generateUniffiBindings by tasks.registering(Exec::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(buildRustCore, generateUniffiBindings)
+    if (!skipRustBuild) {
+        dependsOn(buildRustCore, generateUniffiBindings)
+    }
 }
 
 dependencies {

@@ -61,6 +61,7 @@ pub struct DocumentMeta {
     pub title: String,
     pub file_type: FileType,
     pub storage_path: String,
+    #[serde(default)]
     pub local_path: Option<String>,
     pub file_size_bytes: i64,
     pub checksum_sha256: Option<String>,
