@@ -160,7 +160,7 @@ html.eink {
     background-color: var(--ink-void);
     color: var(--ink-text-primary);
     font-size: 105%;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
   }
@@ -177,7 +177,7 @@ html.eink {
     background-attachment: fixed;
     min-height: 100vh;
     min-height: 100dvh;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -1224,10 +1224,20 @@ html.eink .mclm-a4-desk {
 }
 
 @media (hover: none) and (pointer: coarse) {
+  html {
+    overflow-x: clip;
+    overflow-y: visible;
+    scroll-behavior: auto;
+    touch-action: pan-x pan-y;
+  }
+
   body {
     /* background-attachment: fixed triggers scroll flicker & GPU spikes in mobile WebViews */
     background-attachment: scroll;
-    overscroll-behavior-y: contain;
+    overflow-x: clip;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
     -webkit-text-size-adjust: 100%;
   }
 

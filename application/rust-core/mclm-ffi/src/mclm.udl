@@ -1,0 +1,3 @@
+// Proc-macro UniFFI exports live in src/lib.rs.
+// This file documents the stable interface contract for Project McLM FFI.
+namespace mclm_ffi {};

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -392,6 +393,17 @@ export const MobileLibraryReader: React.FC<MobileLibraryReaderProps> = ({
     'mr-fullscreen'
   );
 
+  // Lock background document scroll while reader portal is open; always clear cleanly on unmount
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.removeProperty('overflow');
+      document.documentElement.style.removeProperty('overflow');
+    };
+  }, []);
+
   const selectTheme = (id: ReaderThemeId) => {
     setThemeId(id);
     saveTheme(id);
@@ -751,7 +763,7 @@ export const MobileLibraryReader: React.FC<MobileLibraryReaderProps> = ({
 
   const activeSearchPage = searchResults[searchIdx]?.page;
 
-  return (
+  const readerContent = (
     <div
       ref={rootRef}
       data-testid="library-studio-view"
@@ -762,7 +774,7 @@ export const MobileLibraryReader: React.FC<MobileLibraryReaderProps> = ({
         backgroundColor: theme.backdrop,
         color: theme.text,
       }}
-      className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden transition-colors duration-200"
+      className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden transition-colors duration-200"
     >
       {/* 1. Floating Artefact "Liquid Glass" Top Bar */}
       <motion.header
@@ -967,8 +979,8 @@ export const MobileLibraryReader: React.FC<MobileLibraryReaderProps> = ({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        style={{ touchAction: 'pan-x pan-y' }}
-        className="flex-1 overflow-auto overscroll-contain pt-[calc(max(0.5rem,env(safe-area-inset-top))+4rem)] pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.8rem)]"
+        style={{ touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }}
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-auto overscroll-contain pt-[calc(max(0.5rem,env(safe-area-inset-top))+4rem)] pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.8rem)]"
       >
         {isPdf ? (
           pdfLoading ? (
@@ -1259,7 +1271,10 @@ export const MobileLibraryReader: React.FC<MobileLibraryReaderProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto overscroll-contain p-4">
+              <div
+                style={{ WebkitOverflowScrolling: 'touch' }}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+              >
                 {sheetTab === 'pages' && isPdf && (
                   <div className="grid grid-cols-4 gap-2">
                     {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
@@ -1364,4 +1379,9 @@ export const MobileLibraryReader: React.FC<MobileLibraryReaderProps> = ({
       </AnimatePresence>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(readerContent, document.body);
+  }
+  return readerContent;
 };

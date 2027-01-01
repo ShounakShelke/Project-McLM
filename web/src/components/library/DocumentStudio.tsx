@@ -1477,8 +1477,8 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
               data-testid={isPdf ? 'pdf-continuous-viewport' : isDocx ? 'docx-a4-viewport' : 'md-a4-viewport'}
-              style={{ touchAction: 'pan-x pan-y' }}
-              className={`flex-1 overflow-auto overscroll-contain bg-ink-void/65 p-3 sm:p-6 ${
+              style={{ touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }}
+              className={`min-h-0 flex-1 overflow-auto overscroll-contain bg-ink-void/65 p-3 sm:p-6 ${
                 isPdf && cursorMode === 'pan' ? 'cursor-grab active:cursor-grabbing' : 'cursor-text'
               }`}
             >
