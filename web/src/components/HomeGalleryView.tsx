@@ -39,7 +39,7 @@ import {
   ToggleSquash,
   VelocityTiltCard,
 } from './ui/MotionPrimitives';
-import { AnimatedCounter, KineticText, TapPillGlide } from './ui/ObsidianPrimitives';
+import { AnimatedCounter, KineticText } from './ui/ObsidianPrimitives';
 
 interface HomeGalleryViewProps {
   folders: LibraryFolder[];
@@ -102,7 +102,6 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   onMoveDocument,
   onDeleteDocument,
 }) => {
-  const [category, setCategory] = useState<'All' | LibraryFolderCategory>('All');
   const [query, setQuery] = useState('');
   const [foldersVisible, setFoldersVisible] = useState(true);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -173,14 +172,11 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   const visibleFolders = useMemo(() => {
     return folders.filter((f) => {
       if (q) {
-        if (!f.name.toLowerCase().includes(q) && !f.category.toLowerCase().includes(q)) return false;
-      } else {
-        if ((f.parentId || null) !== (activeFolderId || null)) return false;
+        return f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q);
       }
-      if (category !== 'All' && f.category !== category) return false;
-      return true;
+      return (f.parentId || null) === (activeFolderId || null);
     });
-  }, [folders, activeFolderId, category, q]);
+  }, [folders, activeFolderId, q]);
 
   // Only show Documents when inside a folder OR actively searching
   const showDocsSection = Boolean(activeFolderId || q);
@@ -214,7 +210,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
       await onUploadDocument({
         ...decoded,
         folderId: activeFolderId,
-        category: activeFolder?.category || (category === 'All' ? 'Research' : category),
+        category: activeFolder?.category || 'Research',
       });
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Failed to decode uploaded file.');
@@ -319,18 +315,8 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
         </div>
       </div>
 
-      {/* Category Pills + Search + Icon-Only CRUD Toolbar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="overflow-x-auto pb-1">
-          <TapPillGlide
-            layoutId="library-category-pill"
-            value={category}
-            onChange={(val) => setCategory(val as 'All' | LibraryFolderCategory)}
-            tabs={CATEGORIES.map((c) => ({ value: c, label: c }))}
-            ariaLabel="Document category filter"
-          />
-        </div>
-
+      {/* Search + Icon-Only CRUD Toolbar (Category pills removed) */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-2">
           <ExpandableSearchInput
             value={query}
@@ -347,7 +333,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                     mode: 'create',
                     parentId: activeFolderId,
                     name: '',
-                    category: activeFolder?.category || (category === 'All' ? 'Research' : category),
+                    category: activeFolder?.category || 'Research',
                   })
                 }
                 title={activeFolder ? 'New Subfolder' : 'New Folder'}

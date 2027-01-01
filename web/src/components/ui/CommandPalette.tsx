@@ -125,13 +125,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       });
     });
 
-    libraryDocs.slice(0, 16).forEach((d) => {
+    const matchingDocs = q
+      ? libraryDocs.filter(
+          (d) =>
+            (d.title || '').toLowerCase().includes(q) ||
+            (d.filename || '').toLowerCase().includes(q) ||
+            (d.fileType || '').toLowerCase().includes(q) ||
+            (d.summary || '').toLowerCase().includes(q) ||
+            (d.contentText || '').toLowerCase().includes(q)
+        )
+      : libraryDocs.slice(0, 16);
+
+    matchingDocs.forEach((d) => {
       list.push({
         id: `doc-${d.id}`,
-        group: 'Library',
+        group: 'Library Docs',
         label: d.title || d.filename,
-        subtitle: `${d.category} · .${d.fileType}`,
-        icon: <FileText className="h-3.5 w-3.5 text-ink-secondary" />,
+        subtitle: `${d.fileType.toUpperCase()} · ${d.filename}${d.summary ? ` · ${d.summary.slice(0, 60)}` : ''}`,
+        icon: <FileText className="h-3.5 w-3.5 text-ink-accent" />,
         onSelect: () => onOpenLibraryDoc(d),
       });
     });
@@ -140,11 +151,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     return list
       .filter(
         (item) =>
+          item.id.startsWith('doc-') ||
           item.label.toLowerCase().includes(q) ||
           (item.subtitle || '').toLowerCase().includes(q) ||
           item.group.toLowerCase().includes(q)
       )
-      .slice(0, 18);
+      .slice(0, 20);
   }, [
     query,
     papers,
