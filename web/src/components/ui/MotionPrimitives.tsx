@@ -570,12 +570,14 @@ interface VelocityTiltCardProps {
   children: React.ReactNode;
   onClick?: (e: React.MouseEvent<HTMLElement>) => void;
   className?: string;
+  allowOverflow?: boolean;
 }
 
 export const VelocityTiltCard: React.FC<VelocityTiltCardProps> = ({
   children,
   onClick,
   className = '',
+  allowOverflow = false,
 }) => {
   const prefersReduced = useReducedMotion();
   const ref = useRef<HTMLElement>(null);
@@ -643,7 +645,7 @@ export const VelocityTiltCard: React.FC<VelocityTiltCardProps> = ({
               transformStyle: 'preserve-3d',
             }
       }
-      className={`mclm-stagger-item relative overflow-hidden ${className}`}
+      className={`mclm-stagger-item relative ${allowOverflow ? 'overflow-visible z-20' : 'overflow-hidden'} ${className}`}
     >
       {/* Pointer-tracking Spotlight Fill & Specular Glare (aceternity.com + Velocity Tilt) */}
       <div

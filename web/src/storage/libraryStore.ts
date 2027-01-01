@@ -38,10 +38,37 @@ function normalizeCategory(raw?: string | null): LibraryFolderCategory {
   return 'Research';
 }
 
-function normalizeDocType(raw?: string | null, title = ''): LibraryDocType {
+function normalizeDocType(
+  raw?: string | null,
+  title = '',
+  storagePath?: string | null
+): LibraryDocType {
   const lower = (raw || '').toLowerCase();
-  if (lower === 'pdf' || title.toLowerCase().endsWith('.pdf')) return 'pdf';
-  if (lower === 'docx' || title.toLowerCase().endsWith('.docx')) return 'docx';
+  const titleLower = (title || '').toLowerCase();
+  const pathLower = (storagePath || '').toLowerCase();
+  const isExt = (ext: string) => titleLower.endsWith(ext) || pathLower.endsWith(ext);
+
+  if (lower === 'pdf' || isExt('.pdf')) return 'pdf';
+  if (
+    lower === 'docx' ||
+    lower === 'docm' ||
+    lower === 'dotx' ||
+    lower === 'dotm' ||
+    lower === 'doc' ||
+    lower === 'rtf' ||
+    lower === 'odt' ||
+    isExt('.docx') ||
+    isExt('.docm') ||
+    isExt('.dotx') ||
+    isExt('.dotm') ||
+    isExt('.doc') ||
+    isExt('.rtf') ||
+    isExt('.odt') ||
+    isExt('.html') ||
+    isExt('.htm')
+  ) {
+    return 'docx';
+  }
   return 'md';
 }
 
@@ -58,11 +85,22 @@ function mapFolderFromRow(r: FolderRow): LibraryFolder {
 }
 
 function mapDocumentFromRow(r: DocumentRow): LibraryDocument {
-  const fileType = normalizeDocType(r.file_type, r.title);
-  const ext = fileType === 'pdf' ? '.pdf' : fileType === 'docx' ? '.docx' : '.md';
-  const filename = r.title.toLowerCase().endsWith(ext)
-    ? r.title
-    : `${r.title.replace(/[^a-zA-Z0-9._-]+/g, '_')}${ext}`;
+  const fileType = normalizeDocType(r.file_type, r.title, r.storage_path);
+  const pathName = r.storage_path ? r.storage_path.split('/').pop() || '' : '';
+  const pathExtMatch = pathName.match(/\.(pdf|docx|docm|dotx|dotm|doc|rtf|odt|html|htm|md|markdown|txt|csv|json)$/i);
+  const ext = pathExtMatch
+    ? pathExtMatch[0].toLowerCase()
+    : fileType === 'pdf'
+      ? '.pdf'
+      : fileType === 'docx'
+        ? '.docx'
+        : '.md';
+  const filename =
+    r.title.toLowerCase().endsWith(ext) || pathExtMatch
+      ? pathExtMatch && pathName
+        ? pathName
+        : r.title
+      : `${r.title.replace(/[^a-zA-Z0-9._-]+/g, '_')}${ext}`;
 
   return {
     id: r.id,

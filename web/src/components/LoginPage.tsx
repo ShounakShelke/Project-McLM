@@ -94,7 +94,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-between px-4 py-6 sm:px-6">
+    <div className="relative min-h-screen min-h-[100dvh] flex flex-col justify-between px-4 py-6 sm:px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <AmbientInkOrbs mode="research" active />
 
       {/* Top Chrome Bar */}

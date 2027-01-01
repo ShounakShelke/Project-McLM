@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as pdfjs from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   AlignCenter,
   AlignLeft,
@@ -13,6 +11,7 @@ import {
   Code,
   Columns2,
   Download,
+  ExternalLink,
   Eye,
   FileDown,
   FilePlus2,
@@ -27,6 +26,8 @@ import {
   ListOrdered,
   Loader2,
   Lock,
+  Maximize2,
+  Minimize2,
   Minus,
   MousePointer2,
   PanelLeft,
@@ -53,11 +54,21 @@ import {
   downloadMarkdown,
   downloadPdfFromText,
 } from '../../utils/documentExporters';
+import {
+  enterNativeFullscreen,
+  exitNativeFullscreen,
+  openDocumentInBrowserReader,
+} from '../../utils/fullscreen';
 import { renderMarkdownToHtml, stripHtmlToPlainText } from '../../utils/markdownRenderer';
-
-if (pdfjs.GlobalWorkerOptions) {
-  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-}
+import { computeSafeCanvasMetrics, loadPdfDocumentRobust } from '../../utils/pdfEngine';
+import { useBackDismiss } from '../../utils/useBackNavigation';
+import {
+  getDocumentExtension,
+  isCompactViewport,
+  isLikelyBinaryContent,
+  isMobileWebView,
+  sanitizeDocumentHtml,
+} from '../../utils/webviewCompat';
 
 interface DocumentStudioProps {
   doc: LibraryDocument;
@@ -75,11 +86,16 @@ const ZOOM_PRESETS = [50, 75, 85, 100, 125, 150, 175, 200];
 function ensureHtmlContent(raw: string): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '<p>Start writing your document here…</p>';
-  if (/<(h[1-6]|p|ul|ol|table|div|blockquote)\b/i.test(trimmed)) return trimmed;
-  return trimmed
-    .split(/\n{2,}/)
-    .map((block) => `<p>${block.replace(/\n/g, '<br/>')}</p>`)
-    .join('\n');
+  if (isLikelyBinaryContent(trimmed)) {
+    return '<p>This document contains raw binary data (for example a compressed Word archive) that cannot be displayed inline. Download the original file to view it safely.</p>';
+  }
+  const html = /<(h[1-6]|p|ul|ol|table|div|blockquote)\b/i.test(trimmed)
+    ? trimmed
+    : trimmed
+        .split(/\n{2,}/)
+        .map((block) => `<p>${block.replace(/\n/g, '<br/>')}</p>`)
+        .join('\n');
+  return sanitizeDocumentHtml(html);
 }
 
 function extractHtmlHeadings(html: string): Array<{ level: number; text: string; id: string }> {
@@ -103,42 +119,106 @@ const PdfContinuousPage: React.FC<{
   pdfDoc: any;
   pageNumber: number;
   zoom: number;
-}> = ({ pdfDoc, pageNumber, zoom }) => {
+  aspectRatio?: number;
+}> = ({ pdfDoc, pageNumber, zoom, aspectRatio = 1.414 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [inView, setInView] = useState(pageNumber <= 2);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setInView(entry.isIntersecting);
+      },
+      { rootMargin: isCompactViewport() ? '500px 0px' : '900px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
+    let renderTask: any = null;
+    const canvas = canvasRef.current;
+    if (!inView) {
+      // Free backing GPU/RAM buffer on mobile WebViews when far offscreen
+      if (canvas && isCompactViewport()) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return;
+    }
     (async () => {
       try {
         const pdfPage = await pdfDoc.getPage(pageNumber);
         if (cancelled || !canvasRef.current) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const isMobile = isCompactViewport() || isMobileWebView();
         const scale = (zoom / 100) * 1.25;
         const viewport = pdfPage.getViewport({ scale });
-        const canvas = canvasRef.current;
-        const ctx = canvas.getContext('2d');
+        const maxDpr = isMobile ? 1.5 : 2;
+        const requestedDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        const { dpr, pixelWidth, pixelHeight } = computeSafeCanvasMetrics(
+          viewport.width,
+          viewport.height,
+          requestedDpr,
+          isMobile
+        );
+        const target = canvasRef.current;
+        const ctx = target.getContext('2d', { alpha: false });
         if (!ctx) return;
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
+        target.width = pixelWidth;
+        target.height = pixelHeight;
+        target.style.width = `${Math.round(viewport.width)}px`;
+        target.style.height = `${Math.round(viewport.height)}px`;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, pixelWidth, pixelHeight);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        await pdfPage.render({ canvasContext: ctx, viewport }).promise;
+        renderTask = pdfPage.render({ canvasContext: ctx, viewport });
+        await renderTask.promise;
       } catch {
-        // Ignore cancelled renders on rapid zoom
+        // Ignore cancelled renders on rapid zoom or unmount
       }
     })();
     return () => {
       cancelled = true;
+      try {
+        renderTask?.cancel?.();
+      } catch {
+        // ignore cancel errors
+      }
     };
-  }, [pdfDoc, pageNumber, zoom]);
+  }, [pdfDoc, pageNumber, zoom, inView]);
+
+  const estWidth = Math.round(744 * (zoom / 100));
+  const estHeight = Math.round(estWidth * aspectRatio);
 
   return (
-    <div id={`studio-pdf-page-${pageNumber}`} className="flex justify-center">
-      <canvas
-        ref={canvasRef}
-        className="rounded-md bg-white shadow-[0_12px_36px_rgba(0,0,0,0.34)]"
-      />
+    <div
+      ref={containerRef}
+      id={`studio-pdf-page-${pageNumber}`}
+      className="flex justify-center"
+      style={!inView ? { minHeight: `${estHeight}px`, minWidth: `${estWidth}px` } : undefined}
+    >
+      {inView ? (
+        <canvas
+          ref={canvasRef}
+          className="rounded-md bg-white shadow-[0_12px_36px_rgba(0,0,0,0.34)]"
+        />
+      ) : (
+        <div
+          style={{ width: `${estWidth}px`, height: `${estHeight}px` }}
+          className="flex items-center justify-center rounded-md border border-black/10 bg-white/90 font-mono text-xs text-gray-400 shadow-[0_8px_24px_rgba(0,0,0,0.2)]"
+        >
+          Page {pageNumber}
+        </div>
+      )}
     </div>
   );
 };
@@ -157,16 +237,38 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
   const isDocx = doc.fileType === 'docx';
   const isMd = doc.fileType === 'md';
   const canEdit = isOwner && !isPdf;
+  const docExt = getDocumentExtension(doc.filename);
+  const isMacroWord = docExt === 'docm' || docExt === 'dotm';
+  const displayTypeLabel = isMacroWord ? docExt : doc.fileType;
+  const hasBinaryContent = useMemo(
+    () => !isPdf && isLikelyBinaryContent(doc.contentText || ''),
+    [isPdf, doc.contentText]
+  );
+  const originalFileUrl = useMemo(
+    () => (doc.storagePath ? getLibraryFilePublicUrl(doc.storagePath) : null),
+    [doc.storagePath]
+  );
+
+  const computeInitialZoom = (pdfMode: boolean) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      if (pdfMode) {
+        return Math.max(40, Math.min(100, Math.floor(((window.innerWidth - 36) / 765) * 100)));
+      }
+      return Math.max(50, Math.min(85, Math.floor(((window.innerWidth - 32) / 794) * 100)));
+    }
+    return pdfMode ? 100 : 85;
+  };
 
   const [title, setTitle] = useState(doc.title || 'Untitled');
   const [content, setContent] = useState(() =>
     isDocx ? ensureHtmlContent(doc.contentText) : doc.contentText || ''
   );
-  const [mdViewMode, setMdViewMode] = useState<'edit' | 'split' | 'preview'>(
-    canEdit ? 'split' : 'preview'
+  const [mdViewMode, setMdViewMode] = useState<'edit' | 'split' | 'preview'>(() =>
+    canEdit ? (isCompactViewport() ? 'edit' : 'split') : 'preview'
   );
-  const [zoom, setZoom] = useState(isPdf ? 100 : 85);
-  const [railOpen, setRailOpen] = useState(isPdf);
+  const [zoom, setZoom] = useState(() => computeInitialZoom(isPdf));
+  const [mobileReflow, setMobileReflow] = useState(() => !isPdf && isCompactViewport());
+  const [railOpen, setRailOpen] = useState(() => (isCompactViewport() ? false : isPdf));
   const [railTab, setRailTab] = useState<'pages' | 'outline' | 'info'>(
     isPdf ? 'pages' : 'outline'
   );
@@ -174,15 +276,76 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [notice, setNotice] = useState<string | null>(null);
+  const studioFrameRef = useRef<HTMLDivElement>(null);
+
+  // Mobile hardware/gesture Back dismisses fullscreen or mobile navigator drawer first
+  useBackDismiss(
+    isFullscreen,
+    () => {
+      setIsFullscreen(false);
+      void exitNativeFullscreen();
+    },
+    'doc-fullscreen'
+  );
+  useBackDismiss(
+    Boolean(railOpen && isCompactViewport()),
+    () => setRailOpen(false),
+    'doc-rail'
+  );
+
+  // Keep state synced if OS/browser exits native fullscreen
+  useEffect(() => {
+    const onFsChange = () => {
+      const d = document as Document & { webkitFullscreenElement?: Element | null };
+      if (!d.fullscreenElement && !d.webkitFullscreenElement) {
+        // Keep CSS fullscreen unless user explicitly exited; Esc listener handles desktop exit
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  const handleToggleFullscreen = async () => {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      await exitNativeFullscreen();
+    } else {
+      setIsFullscreen(true);
+      await enterNativeFullscreen(studioFrameRef.current);
+    }
+  };
+
+  const handleOpenBrowserReader = () => {
+    const ok = openDocumentInBrowserReader({
+      title,
+      fileType: doc.fileType,
+      content,
+      originalPdfUrl: isPdf ? pdfUrl || originalFileUrl : originalFileUrl,
+    });
+    if (!ok) {
+      showNotice('Pop-up blocked — use Download original to open externally.');
+    }
+  };
 
   // PDF binary loader state
   const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
+  const [pdfRetryKey, setPdfRetryKey] = useState(0);
+  const [pdfAspectRatio, setPdfAspectRatio] = useState(1.414);
   const [numPages, setNumPages] = useState(1);
 
   const mdTextareaRef = useRef<HTMLTextAreaElement>(null);
   const docxEditorRef = useRef<HTMLDivElement>(null);
+  const pinchDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef<number>(100);
   const saveTimerRef = useRef<number | null>(null);
   const lastSavedRef = useRef(
     `${doc.id}::${doc.title}::${isDocx ? ensureHtmlContent(doc.contentText) : doc.contentText || ''}`
@@ -193,12 +356,14 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
     const nextContent = isDocx ? ensureHtmlContent(doc.contentText) : doc.contentText || '';
     setTitle(doc.title || 'Untitled');
     setContent(nextContent);
-    setMdViewMode(canEdit ? 'split' : 'preview');
-    setRailOpen(isPdf);
+    setMdViewMode(canEdit ? (isCompactViewport() ? 'edit' : 'split') : 'preview');
+    setRailOpen(isCompactViewport() ? false : isPdf);
     setRailTab(isPdf ? 'pages' : 'outline');
-    setZoom(isPdf ? 100 : 85);
+    setZoom(computeInitialZoom(isPdf));
+    setMobileReflow(!isPdf && isCompactViewport());
     setSaveState('idle');
     setExportOpen(false);
+    setPdfLoadError(null);
     lastSavedRef.current = `${doc.id}::${doc.title}::${nextContent}`;
     if (docxEditorRef.current && isDocx) {
       docxEditorRef.current.innerHTML = nextContent;
@@ -211,6 +376,10 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
       if (e.key === 'Escape') {
         setExportOpen(false);
         setSearchOpen(false);
+        setIsFullscreen((prev) => {
+          if (prev) void exitNativeFullscreen();
+          return false;
+        });
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -252,10 +421,14 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
 
   const pdfUrl = useMemo(() => {
     if (!isPdf) return null;
-    if (doc.sourceDataUrl && doc.sourceDataUrl.startsWith('data:application/pdf')) {
+    if (
+      doc.sourceDataUrl &&
+      (doc.sourceDataUrl.startsWith('data:application/pdf') ||
+        doc.sourceDataUrl.startsWith('data:application/octet-stream'))
+    ) {
       return doc.sourceDataUrl;
     }
-    if (doc.storagePath && doc.storagePath.toLowerCase().endsWith('.pdf')) {
+    if (doc.storagePath) {
       return getLibraryFilePublicUrl(doc.storagePath);
     }
     return null;
@@ -263,26 +436,63 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
 
   useEffect(() => {
     let cancelled = false;
+    let activeHandle: { destroy: () => void } | null = null;
+    const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     setPdfDoc(null);
+    setPdfLoadError(null);
     if (!isPdf || !pdfUrl) {
+      setPdfLoading(false);
       setNumPages(1);
       return;
     }
+    setPdfLoading(true);
     (async () => {
       try {
-        const task = pdfjs.getDocument({ url: pdfUrl });
-        const loaded = await task.promise;
+        const isMobile = isCompactViewport() || isMobileWebView();
+        const handle = await loadPdfDocumentRobust(
+          { url: pdfUrl },
+          { preferMainThread: isMobile, signal: abortCtrl?.signal }
+        );
+        if (cancelled) {
+          handle.destroy();
+          return;
+        }
+        activeHandle = handle;
+        const loaded = handle.pdf;
+        // Measure page 1 aspect ratio & auto-fit mobile width accurately
+        try {
+          const p1 = await loaded.getPage(1);
+          const vp1 = p1.getViewport({ scale: 1.25 });
+          if (!cancelled && vp1.width > 0 && vp1.height > 0) {
+            setPdfAspectRatio(vp1.height / vp1.width);
+            if (isMobile) {
+              const fit = Math.floor(((window.innerWidth - 36) / vp1.width) * 100);
+              setZoom(Math.max(30, Math.min(110, fit)));
+            }
+          }
+        } catch {
+          // Keep default ratio if page 1 probe fails
+        }
         if (cancelled) return;
         setPdfDoc(loaded);
         setNumPages(loaded.numPages || 1);
-      } catch {
-        if (!cancelled) setNumPages(1);
+      } catch (err) {
+        if (!cancelled) {
+          setNumPages(1);
+          setPdfLoadError(
+            err instanceof Error ? err.message : 'PDF preview is unavailable on this device.'
+          );
+        }
+      } finally {
+        if (!cancelled) setPdfLoading(false);
       }
     })();
     return () => {
       cancelled = true;
+      abortCtrl?.abort();
+      activeHandle?.destroy();
     };
-  }, [isPdf, pdfUrl]);
+  }, [isPdf, pdfUrl, pdfRetryKey]);
 
   const renderedMd = useMemo(
     () => (isDocx ? { html: '', headings: [], wordCount: 0 } : renderMarkdownToHtml(content)),
@@ -389,8 +599,34 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
   const handleWheelZoom = (e: React.WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      setZoom((z) => Math.min(220, Math.max(50, z + (e.deltaY < 0 ? 5 : -5))));
+      setMobileReflow(false);
+      setZoom((z) => Math.min(220, Math.max(40, z + (e.deltaY < 0 ? 5 : -5))));
     }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = zoom;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchDistRef.current && pinchDistRef.current > 10) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / pinchDistRef.current;
+      const nextZoom = Math.min(220, Math.max(40, Math.round(pinchStartZoomRef.current * ratio)));
+      setMobileReflow(false);
+      setZoom(nextZoom);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchDistRef.current = null;
   };
 
   const formatBadgeClass = isPdf
@@ -407,16 +643,29 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
     >
       {/* Unified WordCraft / PdfCraft Studio Frame */}
       <div
+        ref={studioFrameRef}
         data-testid={isPdf ? 'adobe-pdf-reader' : undefined}
-        className="flex h-[84vh] min-h-[600px] flex-col overflow-hidden rounded-2xl border border-ink-border bg-ink-elevated shadow-[0_18px_50px_rgba(0,0,0,0.22)]"
+        data-fullscreen={isFullscreen ? 'true' : 'false'}
+        className={
+          isFullscreen
+            ? 'fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden bg-ink-elevated pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
+            : 'flex h-[calc(100dvh-10.5rem)] min-h-[380px] sm:h-[84vh] sm:min-h-[600px] flex-col overflow-hidden rounded-2xl border border-ink-border bg-ink-elevated shadow-[0_18px_50px_rgba(0,0,0,0.22)]'
+        }
       >
         {/* 1. Unified Title & Action Bar (NO Owner Actions / Move to folder) */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-border bg-ink-base/90 px-2.5 py-2 sm:px-3.5 shrink-0">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <button
               type="button"
-              onClick={() => onBack(activeFolder?.id || null)}
-              title={`Back to ${activeFolder?.name || 'Library'}`}
+              onClick={() => {
+                if (isFullscreen) {
+                  setIsFullscreen(false);
+                  void exitNativeFullscreen();
+                  return;
+                }
+                onBack(activeFolder?.id || null);
+              }}
+              title={isFullscreen ? 'Exit fullscreen' : `Back to ${activeFolder?.name || 'Library'}`}
               className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2.5 py-1.5 text-xs font-semibold text-ink-secondary transition hover:border-ink-accent/45 hover:text-ink-primary"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -428,7 +677,7 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
             <span
               className={`inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${formatBadgeClass}`}
             >
-              {doc.fileType}
+              {displayTypeLabel}
             </span>
 
             {canEdit ? (
@@ -494,6 +743,35 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
               </>
             )}
 
+            {/* Open in Browser's Fullscreen Reader */}
+            <button
+              type="button"
+              onClick={handleOpenBrowserReader}
+              data-testid="open-browser-reader"
+              title="Open completely in browser reader"
+              aria-label="Open in browser reader"
+              className="inline-flex items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2 py-1.5 text-xs font-semibold text-ink-secondary transition hover:border-ink-accent/45 hover:text-ink-primary"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Reader</span>
+            </button>
+
+            {/* In-App Fullscreen Toggle */}
+            <button
+              type="button"
+              onClick={() => void handleToggleFullscreen()}
+              data-testid="doc-fullscreen-trigger"
+              title={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Toggle fullscreen'}
+              className="inline-flex items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2 py-1.5 text-xs font-semibold text-ink-secondary transition hover:border-ink-accent/45 hover:text-ink-primary"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5 text-ink-accent" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+
             {/* Export / Download Popover */}
             <div className="relative" onClick={(e) => e.stopPropagation()}>
               <button
@@ -511,8 +789,30 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
                     backgroundColor: 'var(--ink-popover-bg)',
                     boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
                   }}
-                  className="absolute right-0 top-10 z-40 w-48 rounded-xl border border-ink-border p-1.5 backdrop-blur-xl space-y-0.5"
+                  className="absolute right-0 top-10 z-40 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-ink-border p-1.5 backdrop-blur-xl space-y-0.5"
                 >
+                  {originalFileUrl && (
+                    <a
+                      href={originalFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download={doc.filename}
+                      onClick={() => setExportOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                    >
+                      <Download className="h-3.5 w-3.5 text-ink-accent" /> Download original
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportOpen(false);
+                      handleOpenBrowserReader();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-ink-accent" /> Open in browser reader
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleExport('pdf')}
@@ -557,9 +857,9 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
         </div>
 
         {/* 2. Unified Secondary Ribbon: View Controls + WordCraft Formatting Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-border bg-ink-base/50 px-2.5 py-1.5 sm:px-3.5 shrink-0">
+        <div className="mclm-no-scrollbar flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-b border-ink-border bg-ink-base/50 px-2.5 py-1.5 sm:flex-wrap sm:overflow-visible sm:px-3.5 shrink-0">
           {/* Left: Rail toggle + Formatting Ribbon (Hidden for PDF view-only & Guests) */}
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1 sm:flex-wrap">
             <button
               type="button"
               onClick={() => setRailOpen((v) => !v)}
@@ -620,8 +920,12 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const url = window.prompt('Enter URL:', 'https://');
-                    if (url) execDocx('createLink', url);
+                    try {
+                      const url = window.prompt('Enter URL:', 'https://');
+                      if (url) execDocx('createLink', url);
+                    } catch {
+                      showNotice('Link prompt is blocked in this mobile wrapper.');
+                    }
                   }}
                   title="Insert link"
                   className="rounded p-1.5 text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary"
@@ -718,14 +1022,32 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
           </div>
 
           {/* Right: Shared Zoom, Find & Print Controls */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isPdf && (
+              <button
+                type="button"
+                onClick={() => setMobileReflow((v) => !v)}
+                aria-label="Toggle mobile fit width"
+                title={mobileReflow ? 'Switch to A4 page view' : 'Fit text to mobile screen'}
+                className={`sm:hidden rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                  mobileReflow
+                    ? 'border-ink-accent/45 bg-ink-accent/15 text-ink-accent'
+                    : 'border-ink-border bg-ink-elevated text-ink-secondary'
+                }`}
+              >
+                Fit
+              </button>
+            )}
             <div
               className="inline-flex items-center gap-0.5 rounded-lg border border-ink-border bg-ink-elevated px-1 py-0.5"
-              title="Zoom (or Ctrl/Cmd + Scroll / Trackpad Pinch)"
+              title="Zoom (or Ctrl/Cmd + Scroll / Pinch)"
             >
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(50, z - 10))}
+                onClick={() => {
+                  setMobileReflow(false);
+                  setZoom((z) => Math.max(40, z - 10));
+                }}
                 aria-label="Zoom out"
                 className="rounded p-1 text-ink-secondary hover:text-ink-primary"
               >
@@ -735,7 +1057,10 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
                 aria-label="Zoom level"
                 value={ZOOM_PRESETS.includes(zoom) ? String(zoom) : 'custom'}
                 onChange={(e) => {
-                  if (e.target.value !== 'custom') setZoom(Number(e.target.value));
+                  if (e.target.value !== 'custom') {
+                    setMobileReflow(false);
+                    setZoom(Number(e.target.value));
+                  }
                 }}
                 className="bg-transparent font-mono text-[11px] font-semibold text-ink-primary outline-none"
               >
@@ -746,7 +1071,10 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
               </select>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.min(220, z + 10))}
+                onClick={() => {
+                  setMobileReflow(false);
+                  setZoom((z) => Math.min(220, z + 10));
+                }}
                 aria-label="Zoom in"
                 className="rounded p-1 text-ink-secondary hover:text-ink-primary"
               >
@@ -780,10 +1108,30 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
           </div>
         </div>
 
-        {/* Inline Notice / Find Bar */}
+        {/* Inline Notice / Safety Banners / Find Bar */}
         {notice && (
           <div className="shrink-0 border-b border-ink-success/30 bg-ink-success/10 px-4 py-1 font-mono text-[11px] font-medium text-ink-success">
             {notice}
+          </div>
+        )}
+        {(isMacroWord || hasBinaryContent) && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ink-warning/30 bg-ink-warning/10 px-4 py-1.5 text-[11px] text-ink-primary">
+            <span>
+              {hasBinaryContent
+                ? 'Raw binary archive detected — inline preview disabled to prevent crashes.'
+                : 'Macro-enabled Word file (.docm) — macros are disabled for safety.'}
+            </span>
+            {originalFileUrl && (
+              <a
+                href={originalFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={doc.filename}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-ink-border bg-ink-elevated px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-accent"
+              >
+                <Download className="h-3 w-3" /> Original
+              </a>
+            )}
           </div>
         )}
         {searchOpen && (
@@ -795,7 +1143,7 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Find in document…"
-              className="flex-1 bg-transparent text-xs text-ink-primary outline-none placeholder:text-ink-tertiary"
+              className="flex-1 bg-transparent text-[16px] sm:text-xs text-ink-primary outline-none placeholder:text-ink-tertiary"
             />
             {searchQuery && (
               <span className="font-mono text-[10px] text-ink-secondary">
@@ -816,7 +1164,138 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
         )}
 
         {/* 3. Main Workspace: Shared PdfCraft Navigation Rail + Center Continuous Scroll Viewport */}
-        <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className="relative flex flex-1 min-h-0 overflow-hidden">
+          {railOpen && (
+            <div
+              className="md:hidden fixed inset-0 z-40 flex bg-black/45 backdrop-blur-[2px]"
+              onClick={() => setRailOpen(false)}
+            >
+              <aside
+                onClick={(e) => e.stopPropagation()}
+                className="flex h-full w-64 max-w-[82vw] flex-col border-r border-ink-border bg-ink-elevated shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              >
+                <div className="flex items-center justify-between border-b border-ink-border px-3 py-2 shrink-0">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
+                    Navigator
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Close navigator"
+                    onClick={() => setRailOpen(false)}
+                    className="rounded-lg p-1 text-ink-secondary hover:bg-ink-base hover:text-ink-primary"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex border-b border-ink-border shrink-0">
+                  {isPdf && (
+                    <button
+                      type="button"
+                      onClick={() => setRailTab('pages')}
+                      className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold transition ${
+                        railTab === 'pages'
+                          ? 'border-b-2 border-ink-accent text-ink-accent'
+                          : 'text-ink-secondary hover:text-ink-primary'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      <span>Pages</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setRailTab('outline')}
+                    className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold transition ${
+                      railTab === 'outline'
+                        ? 'border-b-2 border-ink-accent text-ink-accent'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    <Bookmark className="h-3.5 w-3.5" />
+                    <span>Outline</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRailTab('info')}
+                    className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold transition ${
+                      railTab === 'info'
+                        ? 'border-b-2 border-ink-accent text-ink-accent'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                    <span>Info</span>
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
+                  {railTab === 'pages' &&
+                    isPdf &&
+                    Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          scrollToPdfPage(p);
+                          setRailOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl border border-ink-border bg-ink-base/70 px-3 py-2 text-left text-xs text-ink-primary"
+                      >
+                        <FileText className="h-4 w-4 text-ink-accent opacity-80" />
+                        <span className="font-mono text-[11px]">Page {p}</span>
+                      </button>
+                    ))}
+                  {railTab === 'outline' && (
+                    <div className="space-y-1">
+                      {headings.length === 0 ? (
+                        <p className="text-[11px] text-ink-tertiary">No headings detected.</p>
+                      ) : (
+                        headings.map((h) => (
+                          <button
+                            key={h.id}
+                            type="button"
+                            onClick={() => {
+                              scrollToHeading(h.id);
+                              setRailOpen(false);
+                            }}
+                            className="block w-full truncate rounded-md px-2 py-1.5 text-left text-xs text-ink-secondary hover:bg-ink-base hover:text-ink-primary"
+                            style={{ paddingLeft: `${(h.level - 1) * 8 + 8}px` }}
+                          >
+                            {h.text}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                  {railTab === 'info' && (
+                    <dl className="space-y-2.5 text-xs">
+                      <div>
+                        <dt className="font-mono uppercase text-[9px] text-ink-tertiary">File</dt>
+                        <dd className="break-all text-ink-primary">{doc.filename}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-mono uppercase text-[9px] text-ink-tertiary">Type</dt>
+                        <dd className="font-mono uppercase text-ink-accent">{displayTypeLabel}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-mono uppercase text-[9px] text-ink-tertiary">Size</dt>
+                        <dd className="font-mono text-ink-primary">{formatBytes(doc.fileSizeBytes)}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-mono uppercase text-[9px] text-ink-tertiary">Folder</dt>
+                        <dd className="text-ink-primary">{activeFolder?.name || 'Root'}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-mono uppercase text-[9px] text-ink-tertiary">Mode</dt>
+                        <dd className="font-mono text-ink-secondary">
+                          {isPdf ? 'View Only' : canEdit ? 'Editable' : 'Read-Only'}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
+              </aside>
+            </div>
+          )}
           {railOpen && (
             <aside className="hidden md:flex w-48 shrink-0 flex-col border-r border-ink-border bg-ink-base/60">
               <div className="flex border-b border-ink-border shrink-0">
@@ -905,7 +1384,7 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
                     </div>
                     <div>
                       <dt className="font-mono uppercase text-[9px] text-ink-tertiary">Type</dt>
-                      <dd className="font-mono uppercase text-ink-accent">{doc.fileType}</dd>
+                      <dd className="font-mono uppercase text-ink-accent">{displayTypeLabel}</dd>
                     </div>
                     <div>
                       <dt className="font-mono uppercase text-[9px] text-ink-tertiary">Size</dt>
@@ -937,29 +1416,40 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
                 spellCheck={false}
                 aria-label="Markdown editor"
                 placeholder="# Start writing your Markdown document..."
-                className="h-full w-full resize-none bg-ink-void/40 p-5 font-mono text-[13px] leading-relaxed text-ink-primary outline-none placeholder:text-ink-tertiary overflow-y-auto"
+                className="h-full w-full resize-none overscroll-contain bg-ink-void/40 p-4 sm:p-5 font-mono text-[16px] sm:text-[13px] leading-relaxed text-ink-primary outline-none placeholder:text-ink-tertiary overflow-y-auto"
               />
               <div
                 onWheel={handleWheelZoom}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
                 data-testid="md-a4-viewport"
-                className="h-full overflow-auto bg-ink-base/45 p-4 sm:p-6"
+                className="h-full overflow-auto overscroll-contain bg-ink-base/45 p-3 sm:p-6"
               >
                 <div className="mx-auto flex justify-center pb-6">
                   <div
-                    style={{
-                      width: `${Math.round(794 * (zoom / 100))}px`,
-                      minHeight: `${Math.round(1123 * (zoom / 100))}px`,
-                      flexShrink: 0,
-                    }}
+                    style={
+                      mobileReflow
+                        ? { width: '100%' }
+                        : {
+                            width: `${Math.round(794 * (zoom / 100))}px`,
+                            minHeight: `${Math.round(1123 * (zoom / 100))}px`,
+                            flexShrink: 0,
+                          }
+                    }
                   >
                     <article
-                      style={{
-                        width: '794px',
-                        minHeight: '1123px',
-                        transform: `scale(${zoom / 100})`,
-                        transformOrigin: 'top left',
-                      }}
-                      className="rounded-lg border border-black/10 bg-white px-12 py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.28)]"
+                      style={
+                        mobileReflow
+                          ? undefined
+                          : {
+                              width: '794px',
+                              minHeight: '1123px',
+                              transform: `scale(${zoom / 100})`,
+                              transformOrigin: 'top left',
+                            }
+                      }
+                      className="rounded-lg border border-black/10 bg-white px-5 py-7 sm:px-12 sm:py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.28)]"
                     >
                       <div
                         className="mclm-md-prose mclm-paper-light-force"
@@ -978,60 +1468,129 @@ export const DocumentStudio: React.FC<DocumentStudioProps> = ({
               spellCheck={false}
               aria-label="Markdown editor"
               placeholder="# Start writing your Markdown document..."
-              className="flex-1 w-full resize-none bg-ink-void/40 p-6 font-mono text-[13px] leading-relaxed text-ink-primary outline-none placeholder:text-ink-tertiary overflow-y-auto"
+              className="flex-1 w-full resize-none overscroll-contain bg-ink-void/40 p-4 sm:p-6 font-mono text-[16px] sm:text-[13px] leading-relaxed text-ink-primary outline-none placeholder:text-ink-tertiary overflow-y-auto"
             />
           ) : (
             <div
               onWheel={handleWheelZoom}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
               data-testid={isPdf ? 'pdf-continuous-viewport' : isDocx ? 'docx-a4-viewport' : 'md-a4-viewport'}
-              className={`flex-1 overflow-auto bg-ink-void/65 p-4 sm:p-6 ${
+              style={{ touchAction: 'pan-x pan-y' }}
+              className={`flex-1 overflow-auto overscroll-contain bg-ink-void/65 p-3 sm:p-6 ${
                 isPdf && cursorMode === 'pan' ? 'cursor-grab active:cursor-grabbing' : 'cursor-text'
               }`}
             >
-              {isPdf && pdfDoc ? (
-                <div className="flex flex-col items-center gap-5 pb-8">
+              {isPdf && pdfLoading ? (
+                <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-3 text-center">
+                  <Loader2 className="h-8 w-8 animate-spin text-ink-accent" />
+                  <p className="font-mono text-xs text-ink-secondary">Loading PDF…</p>
+                  {originalFileUrl && (
+                    <a
+                      href={originalFileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-ink-border bg-ink-elevated px-3 py-1.5 text-[11px] font-semibold text-ink-primary"
+                    >
+                      Open Original PDF
+                    </a>
+                  )}
+                </div>
+              ) : isPdf && pdfDoc ? (
+                <div className="flex flex-col items-center gap-4 sm:gap-5 pb-8">
                   {Array.from({ length: numPages }, (_, i) => i + 1).map((p) => (
-                    <PdfContinuousPage key={p} pdfDoc={pdfDoc} pageNumber={p} zoom={zoom} />
+                    <PdfContinuousPage
+                      key={p}
+                      pdfDoc={pdfDoc}
+                      pageNumber={p}
+                      zoom={zoom}
+                      aspectRatio={pdfAspectRatio}
+                    />
                   ))}
                 </div>
               ) : (
                 <div className="mx-auto flex justify-center pb-8">
                   <div
-                    style={{
-                      width: `${Math.round(794 * (zoom / 100))}px`,
-                      minHeight: `${Math.round(1123 * (zoom / 100))}px`,
-                      flexShrink: 0,
-                    }}
+                    style={
+                      mobileReflow
+                        ? { width: '100%' }
+                        : {
+                            width: `${Math.round(794 * (zoom / 100))}px`,
+                            minHeight: `${Math.round(1123 * (zoom / 100))}px`,
+                            flexShrink: 0,
+                          }
+                    }
                   >
-                    {isDocx ? (
+                    {isPdf && pdfLoadError ? (
+                      <div className="mx-auto max-w-lg rounded-xl border border-ink-border bg-white p-5 sm:p-6 text-[#111827] shadow-lg space-y-3">
+                        <p className="text-xs font-semibold text-[#B7202E]">
+                          PDF preview could not render inline
+                        </p>
+                        <p className="text-xs text-gray-600">{pdfLoadError}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPdfRetryKey((k) => k + 1)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-100 px-3 py-1.5 text-xs font-semibold text-[#111827]"
+                          >
+                            Retry
+                          </button>
+                          {originalFileUrl && (
+                            <a
+                              href={originalFileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111827] px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              <Download className="h-3.5 w-3.5" /> Open Original PDF
+                            </a>
+                          )}
+                        </div>
+                        {renderedMd.html && (
+                          <div
+                            className="mclm-md-prose mclm-paper-light-force border-t border-gray-200 pt-4"
+                            dangerouslySetInnerHTML={{ __html: renderedMd.html }}
+                          />
+                        )}
+                      </div>
+                    ) : isDocx ? (
                       <div
                         ref={docxEditorRef}
-                        contentEditable={canEdit}
+                        contentEditable={canEdit && !hasBinaryContent}
                         suppressContentEditableWarning
                         aria-label={canEdit ? 'DOCX rich text editor' : 'DOCX read-only viewer'}
                         onInput={(e) => {
-                          if (canEdit) setContent(e.currentTarget.innerHTML);
+                          if (canEdit && !hasBinaryContent) setContent(e.currentTarget.innerHTML);
                         }}
-                        dangerouslySetInnerHTML={!canEdit ? { __html: content } : undefined}
-                        style={{
-                          width: '794px',
-                          minHeight: '1123px',
-                          transform: `scale(${zoom / 100})`,
-                          transformOrigin: 'top left',
-                        }}
-                        className={`mclm-docx-sheet rounded-lg border border-black/10 bg-white px-12 py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.32)] outline-none ${
-                          canEdit ? 'focus:ring-2 focus:ring-ink-accent/40' : 'cursor-default select-text'
+                        dangerouslySetInnerHTML={!canEdit || hasBinaryContent ? { __html: content } : undefined}
+                        style={
+                          mobileReflow
+                            ? undefined
+                            : {
+                                width: '794px',
+                                minHeight: '1123px',
+                                transform: `scale(${zoom / 100})`,
+                                transformOrigin: 'top left',
+                              }
+                        }
+                        className={`mclm-docx-sheet overflow-x-auto break-words rounded-lg border border-black/10 bg-white px-5 py-7 sm:px-12 sm:py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.32)] outline-none ${
+                          canEdit && !hasBinaryContent ? 'focus:ring-2 focus:ring-ink-accent/40' : 'cursor-default select-text'
                         }`}
                       />
                     ) : (
                       <article
-                        style={{
-                          width: '794px',
-                          minHeight: '1123px',
-                          transform: `scale(${zoom / 100})`,
-                          transformOrigin: 'top left',
-                        }}
-                        className="rounded-lg border border-black/10 bg-white px-12 py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.32)]"
+                        style={
+                          mobileReflow
+                            ? undefined
+                            : {
+                                width: '794px',
+                                minHeight: '1123px',
+                                transform: `scale(${zoom / 100})`,
+                                transformOrigin: 'top left',
+                              }
+                        }
+                        className="overflow-x-auto break-words rounded-lg border border-black/10 bg-white px-5 py-7 sm:px-12 sm:py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.32)]"
                       >
                         <div
                           className="mclm-md-prose mclm-paper-light-force"

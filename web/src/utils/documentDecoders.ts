@@ -1,11 +1,7 @@
 import mammoth from 'mammoth';
-import * as pdfjs from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { LibraryDocType } from '../types';
-
-if (pdfjs.GlobalWorkerOptions) {
-  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-}
+import { loadPdfDocumentRobust } from './pdfEngine';
+import { isLikelyBinaryContent, sanitizeDocumentHtml } from './webviewCompat';
 
 export interface DecodedFileResult {
   filename: string;
@@ -22,7 +18,7 @@ const MAX_DATA_URL_BYTES = 4 * 1024 * 1024;
 function cleanTitleFromFilename(name: string): string {
   return (
     name
-      .replace(/\.(md|markdown|pdf|docx|doc|rtf|txt|html|htm|csv|json|odt)$/i, '')
+      .replace(/\.(md|markdown|pdf|docx|docm|dotx|dotm|doc|rtf|txt|html|htm|csv|json|odt)$/i, '')
       .replace(/[_-]+/g, ' ')
       .trim() || 'Untitled Document'
   );
@@ -42,6 +38,9 @@ export function detectDocType(filename: string): LibraryDocType {
   if (lower.endsWith('.pdf')) return 'pdf';
   if (
     lower.endsWith('.docx') ||
+    lower.endsWith('.docm') ||
+    lower.endsWith('.dotx') ||
+    lower.endsWith('.dotm') ||
     lower.endsWith('.doc') ||
     lower.endsWith('.rtf') ||
     lower.endsWith('.odt') ||
@@ -110,14 +109,11 @@ function extractReadableBinaryText(buffer: ArrayBuffer): string {
 async function decodeDocFile(file: File, title: string): Promise<string> {
   const lower = file.name.toLowerCase();
 
-  // HTML documents — sanitize script/style tags and keep body markup
+  // HTML documents — sanitize scripts, styles, event handlers & unsafe URLs
   if (lower.endsWith('.html') || lower.endsWith('.htm')) {
     const raw = await file.text();
     const bodyMatch = raw.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-    const content = (bodyMatch ? bodyMatch[1] : raw)
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .trim();
+    const content = sanitizeDocumentHtml((bodyMatch ? bodyMatch[1] : raw).trim());
     return content || plainTextToHtml('', title);
   }
 
@@ -127,12 +123,14 @@ async function decodeDocFile(file: File, title: string): Promise<string> {
     return plainTextToHtml(stripRtf(raw), title);
   }
 
-  // DOCX (and OOXML) via statically bundled mammoth
+  // DOCX / DOCM / DOTX / DOTM (OOXML) via statically bundled mammoth
+  // Note: macros inside .docm are ignored and never executed.
+  const isMacroWord = lower.endsWith('.docm') || lower.endsWith('.dotm');
   const arrayBuffer = await file.arrayBuffer();
   try {
     const htmlRes = await mammoth.convertToHtml({ arrayBuffer });
     if (htmlRes.value && htmlRes.value.trim()) {
-      return htmlRes.value.trim();
+      return sanitizeDocumentHtml(htmlRes.value.trim());
     }
   } catch {
     // Continue to raw text extraction
@@ -144,22 +142,28 @@ async function decodeDocFile(file: File, title: string): Promise<string> {
       return plainTextToHtml(textRes.value, title);
     }
   } catch {
-    // Continue to safe text extraction for legacy binary .doc / .odt files
+    // Continue to safe text extraction for legacy binary .doc / .docm / .odt files
   }
 
   const fallback = extractReadableBinaryText(arrayBuffer);
   return plainTextToHtml(
     fallback ||
-      'This document was uploaded and saved safely. You can edit its contents here or download the original file.',
+      (isMacroWord
+        ? 'This macro-enabled Word document (.docm) was uploaded and stored safely (macros are disabled). Download the original file to view macros or full formatting.'
+        : 'This document was uploaded and saved safely. You can edit its contents here or download the original file.'),
     title
   );
 }
 
 async function decodePdfFile(file: File): Promise<string> {
+  let handle: Awaited<ReturnType<typeof loadPdfDocumentRobust>> | null = null;
   try {
     const arrayBuffer = await file.arrayBuffer();
-    const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) });
-    const pdf = await loadingTask.promise;
+    handle = await loadPdfDocumentRobust(
+      { data: new Uint8Array(arrayBuffer) },
+      { preferMainThread: true }
+    );
+    const pdf = handle.pdf;
     const pages: string[] = [];
 
     for (let i = 1; i <= pdf.numPages; i++) {
@@ -194,6 +198,8 @@ async function decodePdfFile(file: File): Promise<string> {
     return 'No extractable text found in this PDF (it may be scanned or image-only).';
   } catch {
     return 'PDF uploaded successfully. Open in the Library viewer to read the original pages.';
+  } finally {
+    handle?.destroy();
   }
 }
 
@@ -211,7 +217,9 @@ export async function decodeUploadedDocument(file: File): Promise<DecodedFileRes
     sourceDataUrl = await fileToOptionalDataUrl(file);
   } else {
     const raw = await file.text();
-    if (file.name.toLowerCase().endsWith('.csv')) {
+    if (isLikelyBinaryContent(raw)) {
+      contentText = `# ${title}\n\nThis file contains binary content that cannot be rendered as plain text. Download the original file to view it safely.`;
+    } else if (file.name.toLowerCase().endsWith('.csv')) {
       const rows = raw.trim().split('\n').slice(0, 200);
       const header = rows[0]?.split(',') || [];
       const sep = header.map(() => '---').join(' | ');

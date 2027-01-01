@@ -1204,3 +1204,47 @@ html.eink .mclm-a4-desk {
   height: 1px;
   border-top: 1px dashed #9ca3af;
 }
+
+/* ============================================================================
+ * Mobile Web Wrapper (Android WebView / iOS WKWebView / PWA) Optimizations
+ * Zero effect on desktop pointers or viewports.
+ * ============================================================================ */
+.mclm-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.mclm-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mclm-docx-sheet img {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  body {
+    /* background-attachment: fixed triggers scroll flicker & GPU spikes in mobile WebViews */
+    background-attachment: scroll;
+    overscroll-behavior-y: contain;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Lighter backdrop blur reduces compositor RAM on Android WebView / WKWebView */
+  .mclm-liquid-glass,
+  .mclm-liquid-glass-interactive {
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+  }
+
+  /* Avoid forced iOS WebView auto-zoom on form controls smaller than 16px */
+  input[type='text'],
+  input[type='email'],
+  input[type='password'],
+  input[type='search'],
+  input[type='url'],
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}

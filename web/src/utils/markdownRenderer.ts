@@ -5,6 +5,8 @@
  * horizontal rules, and page-break markers.
  */
 
+import { isCompactViewport, isLikelyBinaryContent, isMobileWebView } from './webviewCompat';
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -43,7 +45,18 @@ export interface RenderedMarkdownResult {
 }
 
 export function renderMarkdownToHtml(markdown: string): RenderedMarkdownResult {
-  const src = (markdown || '').replace(/\r\n/g, '\n');
+  const rawInput = markdown || '';
+  if (isLikelyBinaryContent(rawInput)) {
+    return {
+      html: '<p class="mclm-md-p">This file contains binary data (for example a compressed <code>.docm</code> / <code>.docx</code> archive) that cannot be displayed as plain text. Download the original file to view it safely.</p>',
+      headings: [],
+      wordCount: 0,
+    };
+  }
+
+  const maxChars = isCompactViewport() || isMobileWebView() ? 250_000 : 1_200_000;
+  const truncated = rawInput.length > maxChars;
+  const src = (truncated ? rawInput.slice(0, maxChars) : rawInput).replace(/\r\n/g, '\n');
   const lines = src.split('\n');
   const blocks: string[] = [];
   const headings: Array<{ level: number; text: string; id: string }> = [];
@@ -219,6 +232,11 @@ export function renderMarkdownToHtml(markdown: string): RenderedMarkdownResult {
   }
 
   if (inCode && codeBuf.length > 0) flushCode();
+  if (truncated) {
+    blocks.push(
+      '<p class="mclm-md-p"><em>Document preview truncated to keep this mobile view responsive. Export or download to inspect the full file.</em></p>'
+    );
+  }
 
   const wordCount = src
     .replace(/[#>*_`~|\-[\]()]/g, ' ')

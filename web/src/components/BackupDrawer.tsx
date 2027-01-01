@@ -196,7 +196,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
               backgroundColor: 'var(--ink-popover-bg)',
               boxShadow: 'inset 0 1px 0 var(--ink-border-specular), var(--ink-popover-shadow)',
             }}
-            className="flex h-full w-full max-w-md flex-col border-l border-ink-border"
+            className="flex h-[100dvh] sm:h-full w-full max-w-md flex-col border-l border-ink-border pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
           >
             <div className="flex items-center justify-between border-b border-ink-border bg-ink-base/80 px-5 py-4">
               <div className="flex items-center gap-2.5">

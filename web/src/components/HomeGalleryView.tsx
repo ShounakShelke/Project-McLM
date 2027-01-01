@@ -25,6 +25,7 @@ import type {
   LibraryFolder,
   LibraryFolderCategory,
 } from '../types';
+import { getLibraryFilePublicUrl } from '../storage/libraryStore';
 import { decodeUploadedDocument, formatBytes } from '../utils/documentDecoders';
 import {
   downloadDocxFromText,
@@ -32,6 +33,8 @@ import {
   downloadPdfFromText,
 } from '../utils/documentExporters';
 import { renderMarkdownToHtml, stripHtmlToPlainText } from '../utils/markdownRenderer';
+import { useBackDismiss } from '../utils/useBackNavigation';
+import { getDocumentExtension, sanitizeDocumentHtml } from '../utils/webviewCompat';
 import {
   ExpandableSearchInput,
   HoldToConfirmButton,
@@ -115,6 +118,11 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   const [uploadStatus, setUploadStatus] = useState<{ filename: string; done: boolean } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Mobile hardware/gesture Back dismisses modals & quick preview cleanly
+  useBackDismiss(Boolean(previewDoc), () => setPreviewDoc(null), 'doc-preview');
+  useBackDismiss(Boolean(folderModal), () => setFolderModal(null), 'folder-modal');
+  useBackDismiss(Boolean(docModal), () => setDocModal(null), 'doc-modal');
 
   useEffect(() => {
     setSelectedIds(new Set());
@@ -265,7 +273,9 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
 
   const previewHtml = useMemo(() => {
     if (!previewDoc) return '';
-    if (previewDoc.fileType === 'docx') return previewDoc.contentText || '<p>Empty document</p>';
+    if (previewDoc.fileType === 'docx') {
+      return sanitizeDocumentHtml(previewDoc.contentText || '<p>Empty document</p>');
+    }
     return renderMarkdownToHtml(previewDoc.contentText || '').html;
   }, [previewDoc]);
 
@@ -354,7 +364,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".md,.markdown,.docx,.doc,.rtf,.txt,.pdf,.html,.htm,.csv,.json,.odt"
+                    accept=".md,.markdown,.docx,.docm,.dotx,.dotm,.doc,.rtf,.txt,.pdf,.html,.htm,.csv,.json,.odt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-word.document.macroEnabled.12,application/msword,text/markdown,text/plain,text/html,application/json,text/csv"
                     className="hidden"
                     onChange={handleFilePicked}
                   />
@@ -459,7 +469,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                 const menuOpen = openMenuId === menuKey;
 
                 return (
-                  <VelocityTiltCard key={folder.id} className="h-full">
+                  <VelocityTiltCard key={folder.id} allowOverflow={menuOpen} className="h-full">
                     <div className="mclm-card relative flex h-full flex-col justify-between p-4 transition hover:border-ink-accent/45">
                       <div className="flex items-start justify-between gap-2">
                         <button
@@ -679,6 +689,8 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   <div
                     key={doc.id}
                     className={`mclm-card relative flex flex-col justify-between p-4 transition ${
+                      menuOpen ? 'z-20 ' : ''
+                    }${
                       isSelected ? 'border-ink-accent ring-1 ring-ink-accent/40' : 'hover:border-ink-accent/45'
                     }`}
                   >
@@ -701,7 +713,10 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                             doc.fileType
                           )}`}
                         >
-                          {doc.fileType}
+                          {(() => {
+                            const ext = getDocumentExtension(doc.filename);
+                            return ext === 'docm' || ext === 'dotm' ? ext : doc.fileType;
+                          })()}
                         </span>
                       </div>
 
@@ -913,18 +928,31 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={SPRING_SNAPPY}
               onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[82vh] w-full max-w-3xl flex-col rounded-2xl border border-ink-border bg-ink-elevated shadow-2xl overflow-hidden"
+              className="flex max-h-[88dvh] sm:max-h-[82vh] w-full max-w-3xl flex-col rounded-2xl border border-ink-border bg-ink-elevated shadow-2xl overflow-hidden"
             >
               <div className="flex items-center justify-between gap-2 border-b border-ink-border bg-ink-base/80 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${badgeStyle(previewDoc.fileType)}`}>
-                    {previewDoc.fileType}
+                    {(() => {
+                      const ext = getDocumentExtension(previewDoc.filename);
+                      return ext === 'docm' || ext === 'dotm' ? ext : previewDoc.fileType;
+                    })()}
                   </span>
                   <h3 className="truncate font-heading text-sm font-bold text-ink-primary">
                     {previewDoc.title}
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
+                  {previewDoc.fileType === 'pdf' && previewDoc.storagePath && (
+                    <a
+                      href={getLibraryFilePublicUrl(previewDoc.storagePath)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-ink-border bg-ink-elevated px-3 py-1.5 text-xs font-semibold text-ink-primary"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Original PDF
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -935,7 +963,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-ink-accent px-3 py-1.5 text-xs font-semibold text-ink-accent-contrast"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    {isOwner && previewDoc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Full View'}
+                    {isOwner && previewDoc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
                   </button>
                   <button
                     type="button"
@@ -947,9 +975,22 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto p-6">
+              <div className="flex-1 overflow-auto overscroll-contain p-4 sm:p-6 space-y-3">
+                {previewDoc.fileType === 'pdf' && previewDoc.storagePath && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-accent/30 bg-ink-accent/10 px-3 py-2 text-xs text-ink-primary">
+                    <span>Extracted text preview — tap <strong>Open Reader</strong> for pages.</span>
+                    <a
+                      href={getLibraryFilePublicUrl(previewDoc.storagePath)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-accent"
+                    >
+                      <Download className="h-3 w-3" /> Original PDF
+                    </a>
+                  </div>
+                )}
                 <div
-                  className={previewDoc.fileType === 'docx' ? 'mclm-docx-sheet rounded-xl bg-white p-6 text-[#111827]' : 'mclm-md-prose'}
+                  className={previewDoc.fileType === 'docx' ? 'mclm-docx-sheet overflow-x-auto break-words rounded-xl bg-white p-4 sm:p-6 text-[#111827]' : 'mclm-md-prose overflow-x-auto break-words'}
                   dangerouslySetInnerHTML={{ __html: previewHtml }}
                 />
               </div>

@@ -9,7 +9,25 @@ function triggerDownload(
   mime = 'text/plain;charset=utf-8'
 ) {
   const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
-  saveAs(blob, filename);
+  try {
+    saveAs(blob, filename);
+  } catch {
+    // Fallback for restricted mobile WebViews where FileSaver throws
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch {
+      // Nothing else possible inside a sandboxed wrapper without native bridge
+    }
+  }
 }
 
 export function downloadMarkdown(content: string, filename = 'document.md'): void {

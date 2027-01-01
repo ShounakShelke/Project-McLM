@@ -53,6 +53,7 @@ import type {
   WorkspaceData,
 } from './types';
 import { blobToDataUrl } from './utils/documentExporters';
+import { cancelPendingOverlayBack, useBackDismiss } from './utils/useBackNavigation';
 
 const GUEST_SESSION_KEY = 'mclm_guest_session';
 
@@ -64,14 +65,45 @@ function readGuestFlag(): boolean {
   }
 }
 
-function parseRouteFromLocation(): { mode: AppMode; docId: string | null } {
+interface ParsedRoute {
+  mode: AppMode;
+  folderId: string | null;
+  docId: string | null;
+  paperId: string | null;
+}
+
+function parseRouteFromLocation(): ParsedRoute {
   const hash = (window.location.hash || '').replace(/^#/, '');
+  if (hash.startsWith('/library/folder/')) {
+    const id = decodeURIComponent(hash.slice('/library/folder/'.length).split('/')[0]);
+    return { mode: 'library', folderId: id || null, docId: null, paperId: null };
+  }
   if (hash.startsWith('/library/')) {
     const id = decodeURIComponent(hash.slice('/library/'.length).split('/')[0]);
-    return { mode: 'library', docId: id || null };
+    const stFolder =
+      typeof window !== 'undefined' && typeof window.history.state?.mclmFolderId === 'string'
+        ? window.history.state.mclmFolderId
+        : null;
+    return { mode: 'library', folderId: stFolder, docId: id || null, paperId: null };
   }
-  if (hash === '/library') return { mode: 'library', docId: null };
-  return { mode: 'research', docId: null };
+  if (hash === '/library') {
+    return { mode: 'library', folderId: null, docId: null, paperId: null };
+  }
+  if (hash.startsWith('/research/')) {
+    const id = decodeURIComponent(hash.slice('/research/'.length).split('/')[0]);
+    return { mode: 'research', folderId: null, docId: null, paperId: id || null };
+  }
+  return { mode: 'research', folderId: null, docId: null, paperId: null };
+}
+
+function buildHashForRoute(route: ParsedRoute): string {
+  if (route.mode === 'library') {
+    if (route.docId) return `#/library/${encodeURIComponent(route.docId)}`;
+    if (route.folderId) return `#/library/folder/${encodeURIComponent(route.folderId)}`;
+    return '#/library';
+  }
+  if (route.paperId) return `#/research/${encodeURIComponent(route.paperId)}`;
+  return '#/';
 }
 
 export const App: React.FC = () => {
@@ -92,7 +124,7 @@ export const App: React.FC = () => {
   });
   const [backupOpen, setBackupOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
+  const [selectedPaperId, setSelectedPaperId] = useState<string | null>(initialRoute.paperId);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
@@ -103,7 +135,7 @@ export const App: React.FC = () => {
   });
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>([]);
-  const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(initialRoute.folderId);
   const [activeDocId, setActiveDocId] = useState<string | null>(initialRoute.docId);
 
   const inFlightMutationsRef = useRef(0);
@@ -111,33 +143,155 @@ export const App: React.FC = () => {
 
   const isOwner = sessionRole === 'shounak';
 
-  const navigateTo = useCallback((nextMode: AppMode, nextDocId: string | null = null) => {
-    setMode(nextMode);
-    setActiveDocId(nextDocId);
-    setPreference('activeMode', nextMode);
+  // Register drawers/palettes with mobile hardware/gesture Back button
+  useBackDismiss(backupOpen, () => setBackupOpen(false), 'settings-drawer');
+  useBackDismiss(commandOpen, () => setCommandOpen(false), 'command-palette');
+
+  const pushRoute = useCallback((route: ParsedRoute, opts?: { replace?: boolean }) => {
+    setMode(route.mode);
+    setActiveFolderId(route.folderId);
+    setActiveDocId(route.docId);
+    setSelectedPaperId(route.paperId);
+    setPreference('activeMode', route.mode);
     try {
-      const targetHash =
-        nextMode === 'library'
-          ? nextDocId
-            ? `#/library/${encodeURIComponent(nextDocId)}`
-            : '#/library'
-          : '#/';
-      if (window.location.hash !== targetHash) {
-        window.location.hash = targetHash;
+      const targetHash = buildHashForRoute(route);
+      const prevState =
+        window.history.state && typeof window.history.state === 'object'
+          ? window.history.state
+          : {};
+      const prevDepth = typeof prevState.mclmDepth === 'number' ? prevState.mclmDepth : 0;
+      const shouldReplace = Boolean(opts?.replace || prevState.__mclmOverlayId);
+      if (prevState.__mclmOverlayId) {
+        cancelPendingOverlayBack();
+      }
+      const nextState = {
+        mclmDepth: shouldReplace ? prevDepth : prevDepth + 1,
+        mclmMode: route.mode,
+        mclmFolderId: route.folderId,
+        mclmDocId: route.docId,
+        mclmPaperId: route.paperId,
+      };
+      if (window.location.hash !== targetHash || shouldReplace) {
+        if (shouldReplace) {
+          window.history.replaceState(nextState, '', targetHash);
+        } else {
+          window.history.pushState(nextState, '', targetHash);
+        }
       }
     } catch {
-      // Ignore hash restrictions
+      // Ignore history restrictions
     }
   }, []);
 
+  const navigateTo = useCallback(
+    (nextMode: AppMode, nextDocId: string | null = null) => {
+      const nextFolderId =
+        nextMode === 'library' ? (nextDocId ? activeFolderId : null) : null;
+      pushRoute({
+        mode: nextMode,
+        folderId: nextFolderId,
+        docId: nextDocId,
+        paperId: null,
+      });
+    },
+    [activeFolderId, pushRoute]
+  );
+
+  const handleSelectFolder = useCallback(
+    (folderId: string | null) => {
+      pushRoute({
+        mode: 'library',
+        folderId,
+        docId: null,
+        paperId: null,
+      });
+    },
+    [pushRoute]
+  );
+
+  const handleSelectPaper = useCallback(
+    (paperId: string | null) => {
+      if (paperId) {
+        pushRoute({ mode: 'research', folderId: null, docId: null, paperId });
+      } else {
+        const st = window.history.state;
+        if (st?.mclmPaperId && (st?.mclmDepth || 0) > 0) {
+          try {
+            window.history.back();
+            return;
+          } catch {
+            // fall through
+          }
+        }
+        pushRoute(
+          { mode: 'research', folderId: null, docId: null, paperId: null },
+          { replace: true }
+        );
+      }
+    },
+    [pushRoute]
+  );
+
+  const handleBackFromDoc = useCallback(
+    (folderId: string | null) => {
+      const st = window.history.state;
+      // Pop cleanly when we navigated into this doc from inside the app (no Back loop!)
+      if (st?.mclmDocId && (st?.mclmDepth || 0) > 0) {
+        try {
+          window.history.back();
+          return;
+        } catch {
+          // fall through to replaceState
+        }
+      }
+      pushRoute(
+        { mode: 'library', folderId, docId: null, paperId: null },
+        { replace: true }
+      );
+    },
+    [pushRoute]
+  );
+
   useEffect(() => {
-    const onHash = () => {
+    const syncFromLocation = (state?: Record<string, unknown> | null) => {
       const r = parseRouteFromLocation();
+      // Ignore pure overlay pops when URL route itself didn't change
+      if (state && typeof state.mclmMode === 'string') {
+        const nextMode = state.mclmMode === 'library' ? 'library' : 'research';
+        setMode(nextMode);
+        setActiveFolderId(typeof state.mclmFolderId === 'string' ? state.mclmFolderId : null);
+        setActiveDocId(typeof state.mclmDocId === 'string' ? state.mclmDocId : null);
+        setSelectedPaperId(typeof state.mclmPaperId === 'string' ? state.mclmPaperId : null);
+        return;
+      }
       setMode(r.mode);
+      setActiveFolderId(r.folderId);
       setActiveDocId(r.docId);
+      setSelectedPaperId(r.paperId);
     };
+
+    const onPopState = (e: PopStateEvent) => {
+      syncFromLocation((e.state as Record<string, unknown>) || null);
+    };
+    const onHash = () => syncFromLocation(null);
+
+    // Android Cordova / Capacitor hardware Back button support
+    const onHardwareBack = (e: Event) => {
+      const st = window.history.state;
+      if (st?.__mclmOverlayId || (typeof st?.mclmDepth === 'number' && st.mclmDepth > 0)) {
+        e.preventDefault();
+        window.history.back();
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    document.addEventListener('backbutton', onHardwareBack);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onHash);
+      document.removeEventListener('backbutton', onHardwareBack);
+    };
   }, []);
 
   // Classic v3.0 3-way theme class sync (Light / Dark / E-Ink)
@@ -637,7 +791,7 @@ export const App: React.FC = () => {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-ink-void">
+      <div className="flex min-h-screen min-h-[100dvh] items-center justify-center bg-ink-void">
         <div className="text-center">
           <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-ink-accent border-t-transparent" />
           <p className="mt-3 font-mono text-xs text-ink-secondary">Checking session…</p>
@@ -663,7 +817,7 @@ export const App: React.FC = () => {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative flex min-h-screen flex-col overflow-x-clip">
+      <div className="relative flex min-h-screen min-h-[100dvh] flex-col overflow-x-clip">
         <AmbientInkOrbs mode={mode} active={commandOpen || backupOpen} />
 
         <Navbar
@@ -710,7 +864,7 @@ export const App: React.FC = () => {
                       theme={theme}
                       readOnly={!isOwner}
                       selectedPaperId={selectedPaperId}
-                      onSelectPaper={setSelectedPaperId}
+                      onSelectPaper={handleSelectPaper}
                       onSaveTrack={handleSaveTrack}
                       onDeleteTrack={handleDeleteTrack}
                       onSavePaper={handleSavePaper}
@@ -732,7 +886,7 @@ export const App: React.FC = () => {
                     documents={libraryDocs}
                     activeFolderId={activeFolderId}
                     isOwner={isOwner}
-                    onSelectFolder={(id) => setActiveFolderId(id)}
+                    onSelectFolder={handleSelectFolder}
                     onOpenDocument={(docId) => navigateTo('library', docId)}
                     onCreateFolder={handleCreateFolder}
                     onRenameFolder={handleRenameFolder}
@@ -751,10 +905,7 @@ export const App: React.FC = () => {
                     activeDocId={activeDocId}
                     isOwner={isOwner}
                     onSelectDocument={(docId) => navigateTo('library', docId)}
-                    onBackToHome={(folderId) => {
-                      setActiveFolderId(folderId);
-                      navigateTo('library', null);
-                    }}
+                    onBackToHome={handleBackFromDoc}
                     onSaveContent={handleSaveDocContent}
                     onSavePdfToLibrary={handleSavePdfToLibrary}
                   />

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { createSafeSessionStorage } from '../utils/webviewCompat';
 
 export const SUPABASE_URL =
   import.meta.env.VITE_SUPABASE_URL || 'https://abjdtglcvqkabtgggcyx.supabase.co';
@@ -13,7 +14,7 @@ export const LIBRARY_BUCKET = 'library-files';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
-    storage: window.sessionStorage,
+    storage: createSafeSessionStorage(),
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
