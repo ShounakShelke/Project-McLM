@@ -15,8 +15,8 @@ interface HeroAppFrameProps {
 }
 
 export const HeroAppFrame: React.FC<HeroAppFrameProps> = ({
-  title = 'Project McLM · v3.0',
-  badge = 'v3.0 Live',
+  title = 'Project McLM · v3.1',
+  badge = 'v3.1 Live',
   children,
   className = '',
   showBeam = true,

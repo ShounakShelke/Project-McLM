@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ============================================================================
- * PROJECT McLM v3.0 — 3-THEME DESIGN SYSTEM
+ * PROJECT McLM v3.1 — 3-THEME DESIGN SYSTEM
  * Modes: General Light (:root) | Studio Dark (html.dark) | Dark E-Ink (html.eink)
  * ============================================================================ */
 
@@ -1077,7 +1077,7 @@ html.eink .mclm-a4-desk {
 
 /* ============================================================================
  * Project McLM v3.1 — Library Document Suite Prose & Paper Sheet Styles
- * Adapts cleanly to all 3 v3.0 themes (General Light, Studio Dark, Dark E-Ink)
+ * Adapts cleanly to all 3 themes (General Light, Studio Dark, Dark E-Ink)
  * ============================================================================ */
 
 .mclm-md-prose {

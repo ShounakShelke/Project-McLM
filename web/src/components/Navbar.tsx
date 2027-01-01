@@ -7,7 +7,6 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
-  Search,
   Settings,
   ShieldCheck,
   User,
@@ -34,7 +33,6 @@ interface NavbarProps {
   lastSyncedAt: string | null;
   onSync: () => Promise<void> | void;
   onOpenBackup: () => void;
-  onOpenCommand: () => void;
   onSignOut: () => void;
 }
 
@@ -59,7 +57,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   lastSyncedAt,
   onSync,
   onOpenBackup,
-  onOpenCommand,
   onSignOut,
 }) => {
   const isAdmin = role === 'shounak';
@@ -174,23 +171,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* RIGHT: Command, Sync, Settings (holds Storage Tree search), Sign Out, 3-Theme Cycle */}
+          {/* RIGHT: Sync, Settings (4B-Instruct with Command search), Sign Out, 3-Theme Cycle */}
           <div className="flex shrink-0 items-center gap-2">
             <div className="flex shrink-0 items-center rounded-2xl border border-ink-border bg-ink-base/90 p-1.5 gap-0.5">
-              <button
-                type="button"
-                onClick={onOpenCommand}
-                aria-label="Open command palette"
-                title="Command Palette (⌘K / Ctrl+K)"
-                className="ink-hover-slide inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-ink-secondary transition hover:bg-ink-elevated hover:text-ink-primary"
-              >
-                <Search className="h-4 w-4 text-ink-accent" />
-                <span className="hidden xl:inline">Command</span>
-                <kbd className="ink-kbd hidden sm:inline-flex">⌘K</kbd>
-              </button>
-
-              <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-ink-border" />
-
               <ProgressActionButton
                 magnetic
                 onAction={onSync}
@@ -211,13 +194,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-primary transition hover:bg-ink-elevated disabled:opacity-60"
               />
 
-              <span aria-hidden="true" className="h-5 w-px bg-ink-border" />
+              <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-ink-border" />
 
               <MagneticButton
                 type="button"
                 onClick={onOpenBackup}
-                title="Settings & Storage Tree — The Skrewer"
-                aria-label="Settings"
+                title="4B-Instruct — Settings, Command & Backup"
+                aria-label="4B-Instruct Settings"
                 data-testid="settings-drawer-trigger"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-ink-accent transition hover:bg-ink-elevated"
               >

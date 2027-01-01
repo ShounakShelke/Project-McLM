@@ -103,7 +103,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       list.push({
         id: 'action-settings',
         group: 'Actions',
-        label: 'Open The Skrewer',
+        label: 'Open 4B-Instruct',
         subtitle: 'Backup vault, SQLite export & repository info',
         icon: <Settings className="h-4 w-4 text-ink-secondary" />,
         shortcut: 'B',
@@ -307,7 +307,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 </span>
               </div>
               <span className="inline-flex items-center gap-1 text-ink-secondary">
-                <Command className="h-3 w-3 text-ink-accent" /> McLM v3.0
+                <Command className="h-3 w-3 text-ink-accent" /> McLM v3.1
               </span>
             </div>
           </motion.div>

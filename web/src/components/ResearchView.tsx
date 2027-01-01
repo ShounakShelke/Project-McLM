@@ -898,7 +898,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
 
   return (
     <div className="space-y-6" data-mclm-section="research" data-mclm-subtab={subTab}>
-      {/* Research Sub-Tabs with Tap Pill Glide (Stats moved into The Skrewer) */}
+      {/* Research Sub-Tabs with Tap Pill Glide (Stats moved into 4B-Instruct) */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-border pb-3">
         <TapPillGlide<ResearchSubTab>
           layoutId="research-subtab-pill"

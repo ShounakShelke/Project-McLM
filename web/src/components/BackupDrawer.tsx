@@ -4,17 +4,12 @@ import {
   AlertTriangle,
   BookMarked,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Database,
   ExternalLink,
   FileJson,
   FlaskConical,
-  Folder,
   FolderGit2,
   FolderKanban,
-  FolderOpen,
-  FolderTree,
   Globe,
   HardDrive,
   Layers,
@@ -23,7 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { LibraryDocument, LibraryFolder, ThemeMode, WorkspaceData } from '../types';
+import type { ThemeMode, WorkspaceData } from '../types';
 import { formatDateTime } from '../utils/helpers';
 import {
   buildJsonBackup,
@@ -45,11 +40,7 @@ interface BackupDrawerProps {
   theme: ThemeMode;
   lastSyncedAt: string | null;
   onRestoreData: (next: WorkspaceData) => Promise<void>;
-  folders?: LibraryFolder[];
-  libraryDocs?: LibraryDocument[];
-  isOwner?: boolean;
-  onSelectFolder?: (folderId: string | null) => void;
-  onOpenDocument?: (docId: string) => void;
+  onOpenCommand?: () => void;
 }
 
 const GITHUB_REPO_URL = 'https://github.com/ShounakShelke/Project-McLM';
@@ -73,8 +64,8 @@ const V3_HIGHLIGHTS = [
     detail: 'Instant jump across Home Gallery, Library Studio, Storage Tree, Research & live Supabase Sync.',
   },
   {
-    title: 'Expanded Topbar & Skrewer Stats',
-    detail: 'Roomier command taskbar with live workspace metrics organized inside The Skrewer.',
+    title: 'Expanded Topbar & 4B-Instruct Stats',
+    detail: 'Roomier command taskbar with live workspace metrics organized inside 4B-Instruct.',
   },
 ];
 
@@ -87,13 +78,8 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
   theme,
   lastSyncedAt,
   onRestoreData,
-  folders = [],
-  libraryDocs = [],
-  onSelectFolder,
-  onOpenDocument,
+  onOpenCommand,
 }) => {
-  const [treeFilter, setTreeFilter] = useState('');
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const sqliteInputRef = useRef<HTMLInputElement>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -219,17 +205,17 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                 </div>
                 <div>
                   <h2 className="font-heading text-base font-bold text-ink-primary leading-tight">
-                    The Skrewer
+                    4B-Instruct
                   </h2>
                   <p className="font-mono text-[10px] text-ink-secondary">
-                    Project McLM v3.0 · Control &amp; Backup Vault
+                    Project McLM v3.1 · Control, Command &amp; Backup Vault
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close The Skrewer"
+                aria-label="Close 4B-Instruct"
                 className="rounded-lg p-1.5 text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary"
               >
                 <X className="h-4 w-4" />
@@ -237,167 +223,21 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
-              {/* Storage Tree Search & Explorer (moved from navbar into Settings) */}
-              <div className="mclm-card border-ink-border bg-ink-base/55 p-3.5 space-y-2.5" data-testid="settings-storage-tree">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <FolderTree className="h-4 w-4 text-ink-accent" />
-                    <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-ink-primary">
-                      Storage Tree
-                    </h3>
-                  </div>
-                  <span className="font-mono text-[10px] text-ink-secondary">
-                    {folders.length} folders · {libraryDocs.length} files
+              {/* Command Palette Search (moved from topbar into 4B-Instruct) */}
+              {onOpenCommand && (
+                <button
+                  type="button"
+                  onClick={onOpenCommand}
+                  data-testid="drawer-command-trigger"
+                  className="mclm-card flex w-full items-center justify-between gap-2 border-ink-border bg-ink-base/60 px-3.5 py-2.5 text-left transition hover:border-ink-accent/50 hover:bg-ink-elevated"
+                >
+                  <span className="flex items-center gap-2.5 text-xs font-medium text-ink-secondary">
+                    <Search className="h-4 w-4 text-ink-accent" />
+                    <span>Command Search — Papers, Surveys &amp; Docs…</span>
                   </span>
-                </div>
-
-                <div className="flex items-center gap-2 rounded-xl border border-ink-border bg-ink-elevated px-2.5 py-1.5">
-                  <Search className="h-3.5 w-3.5 text-ink-accent shrink-0" />
-                  <input
-                    type="text"
-                    value={treeFilter}
-                    onChange={(e) => setTreeFilter(e.target.value)}
-                    placeholder="Search folders & files (MD, DOCX, PDF)…"
-                    aria-label="Search storage tree"
-                    className="w-full bg-transparent text-xs text-ink-primary outline-none placeholder:text-ink-tertiary"
-                  />
-                  {treeFilter && (
-                    <button
-                      type="button"
-                      onClick={() => setTreeFilter('')}
-                      className="text-ink-tertiary hover:text-ink-primary"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-56 space-y-0.5 overflow-y-auto pr-1">
-                  {(() => {
-                    const q = treeFilter.trim().toLowerCase();
-                    const visFolders = q
-                      ? folders.filter(
-                          (f) =>
-                            f.name.toLowerCase().includes(q) ||
-                            libraryDocs.some(
-                              (d) => d.folderId === f.id && d.title.toLowerCase().includes(q)
-                            )
-                        )
-                      : folders;
-                    const visDocs = q
-                      ? libraryDocs.filter(
-                          (d) =>
-                            d.title.toLowerCase().includes(q) ||
-                            d.fileType.toLowerCase().includes(q)
-                        )
-                      : libraryDocs;
-                    const roots = visFolders.filter(
-                      (f) => !f.parentId || !visFolders.some((p) => p.id === f.parentId)
-                    );
-
-                    const renderNode = (folder: LibraryFolder, depth = 0): React.ReactNode => {
-                      const isOpen = q ? true : expandedFolders.has(folder.id);
-                      const subFolders = visFolders.filter((f) => f.parentId === folder.id);
-                      const fDocs = visDocs.filter((d) => d.folderId === folder.id);
-                      return (
-                        <div key={folder.id}>
-                          <div
-                            className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs hover:bg-ink-elevated"
-                            style={{ paddingLeft: `${depth * 12 + 4}px` }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedFolders((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(folder.id)) next.delete(folder.id);
-                                  else next.add(folder.id);
-                                  return next;
-                                })
-                              }
-                              className="p-0.5 text-ink-secondary hover:text-ink-primary"
-                            >
-                              {isOpen ? (
-                                <ChevronDown className="h-3 w-3" />
-                              ) : (
-                                <ChevronRight className="h-3 w-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onSelectFolder?.(folder.id);
-                                onClose();
-                              }}
-                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-ink-primary"
-                            >
-                              {isOpen ? (
-                                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-ink-accent" />
-                              ) : (
-                                <Folder className="h-3.5 w-3.5 shrink-0 text-ink-accent" />
-                              )}
-                              <span className="truncate font-medium">{folder.name}</span>
-                            </button>
-                          </div>
-                          {isOpen && (
-                            <>
-                              {subFolders.map((sf) => renderNode(sf, depth + 1))}
-                              {fDocs.map((doc) => (
-                                <button
-                                  key={doc.id}
-                                  type="button"
-                                  onClick={() => {
-                                    onOpenDocument?.(doc.id);
-                                    onClose();
-                                  }}
-                                  style={{ paddingLeft: `${(depth + 1) * 12 + 20}px` }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary"
-                                >
-                                  <span className="inline-flex shrink-0 rounded border border-ink-border bg-ink-base px-1 font-mono text-[9px] font-bold uppercase text-ink-accent">
-                                    {doc.fileType}
-                                  </span>
-                                  <span className="truncate">{doc.title}</span>
-                                </button>
-                              ))}
-                            </>
-                          )}
-                        </div>
-                      );
-                    };
-
-                    if (roots.length === 0 && visDocs.length === 0) {
-                      return (
-                        <p className="py-3 text-center font-mono text-[11px] text-ink-tertiary">
-                          No matching folders or files.
-                        </p>
-                      );
-                    }
-                    return (
-                      <>
-                        {roots.map((f) => renderNode(f, 0))}
-                        {visDocs
-                          .filter((d) => !d.folderId)
-                          .map((doc) => (
-                            <button
-                              key={doc.id}
-                              type="button"
-                              onClick={() => {
-                                onOpenDocument?.(doc.id);
-                                onClose();
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary"
-                            >
-                              <span className="inline-flex shrink-0 rounded border border-ink-border bg-ink-base px-1 font-mono text-[9px] font-bold uppercase text-ink-accent">
-                                {doc.fileType}
-                              </span>
-                              <span className="truncate">{doc.title}</span>
-                            </button>
-                          ))}
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
+                  <kbd className="ink-kbd">⌘K</kbd>
+                </button>
+              )}
 
               {/* GitHub Repository Card */}
               <div className="mclm-card border-ink-accent/30 bg-ink-accent/5 p-4 space-y-3">
@@ -419,11 +259,11 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                     type="button"
                     onClick={() => setShowChangelog((v) => !v)}
                     aria-expanded={showChangelog}
-                    title="View what's new in Project McLM v3.0"
+                    title="View what's new in Project McLM v3.1"
                     className="ink-hover-slide inline-flex h-7 items-center gap-1.5 rounded-full border border-ink-accent/45 bg-ink-accent/12 px-2.5 font-mono text-[10.5px] font-semibold text-ink-accent transition hover:border-ink-accent/75 hover:bg-ink-accent/20"
                   >
                     <LiveStatusDot color="success" />
-                    <span>v3.0</span>
+                    <span>v3.1</span>
                     <Sparkles className="h-3 w-3 opacity-85" />
                   </button>
                 </div>
@@ -446,7 +286,7 @@ export const BackupDrawer: React.FC<BackupDrawerProps> = ({
                           <div className="flex items-center gap-1.5">
                             <Layers className="h-3.5 w-3.5 text-ink-accent" />
                             <span className="font-heading text-xs font-bold text-ink-primary">
-                              Release Highlights · v3.0
+                              Release Highlights · v3.1
                             </span>
                           </div>
                           <button

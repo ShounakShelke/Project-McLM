@@ -676,7 +676,6 @@ export const App: React.FC = () => {
           lastSyncedAt={lastSyncedAt}
           onSync={() => loadWorkspace({ silent: true })}
           onOpenBackup={() => setBackupOpen(true)}
-          onOpenCommand={() => setCommandOpen(true)}
           onSignOut={handleSignOut}
         />
 
@@ -789,14 +788,10 @@ export const App: React.FC = () => {
           lastSyncedAt={lastSyncedAt}
           libraryCount={libraryDocs.length}
           draftCount={folders.length}
-          folders={folders}
-          libraryDocs={libraryDocs}
-          isOwner={isOwner}
-          onSelectFolder={(fId) => {
-            setActiveFolderId(fId);
-            navigateTo('library', null);
+          onOpenCommand={() => {
+            setBackupOpen(false);
+            setCommandOpen(true);
           }}
-          onOpenDocument={(docId) => navigateTo('library', docId)}
           onRestoreData={handleImportWorkspace}
         />
       </div>
