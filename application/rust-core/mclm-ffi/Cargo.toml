@@ -8,9 +8,14 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 name = "mclm_ffi"
 
+[features]
+default = []
+bindgen = ["uniffi/cli"]
+
 [[bin]]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi_bindgen.rs"
+required-features = ["bindgen"]
 
 [dependencies]
 mclm-core = { path = "../mclm-core" }

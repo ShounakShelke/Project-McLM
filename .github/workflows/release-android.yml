@@ -55,7 +55,6 @@ jobs:
       - name: Install Rust toolchain & Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.84.1"
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Cache Rust build
@@ -86,7 +85,7 @@ jobs:
         working-directory: application
         run: |
           mkdir -p android/app/build/generated/uniffi
-          cargo run --bin uniffi-bindgen -- generate \
+          cargo run -p mclm-ffi --features bindgen --bin uniffi-bindgen -- generate \
             --library android/app/src/main/jniLibs/arm64-v8a/libmclm_ffi.so \
             --language kotlin \
             --out-dir android/app/build/generated/uniffi

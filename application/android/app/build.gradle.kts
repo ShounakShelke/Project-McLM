@@ -90,7 +90,7 @@ val generateUniffiBindings by tasks.registering(Exec::class) {
     workingDir = rustWorkspaceDir
     val soPath = "${jniOutDir.absolutePath}/arm64-v8a/libmclm_ffi.so"
     commandLine(
-        "cargo", "run", "--bin", "uniffi-bindgen", "--",
+        "cargo", "run", "-p", "mclm-ffi", "--features", "bindgen", "--bin", "uniffi-bindgen", "--",
         "generate", "--library", soPath,
         "--language", "kotlin",
         "--out-dir", uniffiOutDir.get().asFile.absolutePath
