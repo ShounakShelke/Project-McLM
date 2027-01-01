@@ -1,4 +1,11 @@
+import mammoth from 'mammoth';
+import * as pdfjs from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { LibraryDocType } from '../types';
+
+if (pdfjs.GlobalWorkerOptions) {
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+}
 
 export interface DecodedFileResult {
   filename: string;
@@ -48,7 +55,6 @@ async function fileToOptionalDataUrl(file: File): Promise<string | undefined> {
 }
 
 async function decodeDocxFile(file: File): Promise<string> {
-  const mammoth = await import('mammoth');
   const arrayBuffer = await file.arrayBuffer();
   try {
     const htmlRes = await mammoth.convertToHtml({ arrayBuffer });
@@ -67,12 +73,6 @@ async function decodeDocxFile(file: File): Promise<string> {
 }
 
 async function decodePdfFile(file: File): Promise<string> {
-  const pdfjs = await import('pdfjs-dist');
-  const workerMod = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-  if (workerMod?.default && pdfjs.GlobalWorkerOptions) {
-    pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
-  }
-
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) });
   const pdf = await loadingTask.promise;

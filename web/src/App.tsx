@@ -383,7 +383,7 @@ export const App: React.FC = () => {
 
     const next = await saveDocumentRecord(doc, libraryDocs);
     setLibraryDocs(next);
-    navigateTo('library', doc.id);
+    // Stay in the current folder after upload — user clicks the card to open it
   };
 
   const handleUploadDocument = async (decoded: {
@@ -426,7 +426,7 @@ export const App: React.FC = () => {
 
     const next = await saveDocumentRecord(doc, libraryDocs);
     setLibraryDocs(next);
-    navigateTo('library', doc.id);
+    // Stay in the current folder after upload — user clicks the card to open it
   };
 
   const handleSaveDocContent = useCallback(

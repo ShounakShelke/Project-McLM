@@ -67,15 +67,6 @@ interface HomeGalleryViewProps {
   onDeleteDocument: (docId: string) => Promise<void>;
 }
 
-const CATEGORIES: Array<'All' | LibraryFolderCategory> = [
-  'All',
-  'Research',
-  'Engineering',
-  'Notes',
-  'Reports',
-  'Archive',
-];
-
 function badgeStyle(type: LibraryDocType): string {
   switch (type) {
     case 'pdf':
@@ -121,6 +112,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
     fileType: LibraryDocType;
   } | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<{ filename: string; done: boolean } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -204,6 +196,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
     e.target.value = '';
     if (!file || !isOwner) return;
     setUploadBusy(true);
+    setUploadStatus({ filename: file.name, done: false });
     setUploadError(null);
     try {
       const decoded = await decodeUploadedDocument(file);
@@ -212,8 +205,11 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
         folderId: activeFolderId,
         category: activeFolder?.category || 'Research',
       });
+      setUploadStatus({ filename: file.name, done: true });
+      window.setTimeout(() => setUploadStatus(null), 2600);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to decode uploaded file.');
+      setUploadError(err instanceof Error ? err.message : 'Failed to upload file.');
+      setUploadStatus(null);
     } finally {
       setUploadBusy(false);
     }
@@ -378,6 +374,26 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
           )}
         </div>
       </div>
+
+      {uploadStatus && (
+        <div
+          data-testid="upload-status-bar"
+          className="mclm-card flex items-center justify-between gap-3 border-ink-accent/35 bg-ink-base/80 px-3.5 py-2 text-xs"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-mono text-[11px] font-medium text-ink-primary">
+              {uploadStatus.done ? 'Uploaded:' : 'Uploading:'} {uploadStatus.filename}
+            </span>
+          </div>
+          <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-ink-elevated">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                uploadStatus.done ? 'w-full bg-ink-success' : 'w-2/3 animate-pulse bg-ink-accent'
+              }`}
+            />
+          </div>
+        </div>
+      )}
 
       {uploadError && (
         <div className="rounded-xl border border-ink-danger/35 bg-ink-danger/10 px-4 py-2 text-xs text-ink-danger">
@@ -557,7 +573,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                         </h3>
                         <p className="mt-1 font-mono text-[11px] text-ink-secondary">
                           {docCount} file{docCount === 1 ? '' : 's'}
-                          {subCount > 0 ? ` · ${subCount} sub` : ''} · {folder.category}
+                          {subCount > 0 ? ` · ${subCount} sub` : ''}
                         </p>
                       </button>
                     </div>
@@ -988,22 +1004,6 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   placeholder="e.g. Literature Reviews"
                   className="w-full rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-sm text-ink-primary outline-none focus:border-ink-accent"
                 />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
-                  Category
-                </span>
-                <select
-                  value={folderModal.category}
-                  onChange={(e) =>
-                    setFolderModal({ ...folderModal, category: e.target.value as LibraryFolderCategory })
-                  }
-                  className="w-full rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-sm text-ink-primary outline-none focus:border-ink-accent"
-                >
-                  {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
               </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button

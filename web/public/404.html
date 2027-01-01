@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Project McLM</title>
+    <script>
+      // GitHub Pages SPA redirect to hash routing (prevents 404 on refresh)
+      (function () {
+        var path = window.location.pathname || '';
+        var lower = path.toLowerCase();
+        var repoBase = '/Project-McLM';
+        var hash = window.location.hash || '';
+        if (!hash && lower.indexOf('/library') !== -1) {
+          var sub = path.slice(lower.indexOf('/library'));
+          window.location.replace(repoBase + '/#' + sub);
+        } else {
+          window.location.replace(repoBase + '/' + hash);
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>
