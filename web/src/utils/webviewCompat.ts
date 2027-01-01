@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 /**
  * Mobile web wrapper (Android WebView, iOS WKWebView, Capacitor, PWA) runtime helpers.
  * Desktop browsers always take the standard code path.
@@ -6,6 +8,32 @@
 export function isCompactViewport(): boolean {
   if (typeof window === 'undefined') return false;
   return window.innerWidth < 768;
+}
+
+export function isMobileWrapperActive(): boolean {
+  return isCompactViewport() || isMobileWebView();
+}
+
+/**
+ * Reactive hook returning true on phones (< 768px) or native mobile WebView wrappers.
+ * Desktop browsers (>= 768px) always receive false so desktop functionality stays 100% intact.
+ */
+export function useIsMobileWrapper(): boolean {
+  const [mobile, setMobile] = useState<boolean>(() => isMobileWrapperActive());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const update = () => setMobile(isMobileWrapperActive());
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, []);
+
+  return mobile;
 }
 
 export function isMobileWebView(): boolean {

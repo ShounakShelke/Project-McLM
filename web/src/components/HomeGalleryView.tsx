@@ -34,7 +34,11 @@ import {
 } from '../utils/documentExporters';
 import { renderMarkdownToHtml, stripHtmlToPlainText } from '../utils/markdownRenderer';
 import { useBackDismiss } from '../utils/useBackNavigation';
-import { getDocumentExtension, sanitizeDocumentHtml } from '../utils/webviewCompat';
+import {
+  getDocumentExtension,
+  sanitizeDocumentHtml,
+  useIsMobileWrapper,
+} from '../utils/webviewCompat';
 import {
   ExpandableSearchInput,
   HoldToConfirmButton,
@@ -96,6 +100,10 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   onMoveDocument,
   onDeleteDocument,
 }) => {
+  const isMobileWrapper = useIsMobileWrapper();
+  // Mobile wrapper is strictly view-only for both Admin and Guest; editing requires desktop Admin.
+  const canMutateLibrary = isOwner && !isMobileWrapper;
+
   const [query, setQuery] = useState('');
   const [foldersVisible, setFoldersVisible] = useState(true);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -202,7 +210,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !isOwner) return;
+    if (!file || !canMutateLibrary) return;
     setUploadBusy(true);
     setUploadStatus({ filename: file.name, done: false });
     setUploadError(null);
@@ -254,7 +262,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   };
 
   const handleBulkMove = async () => {
-    if (!isOwner || selectedIds.size === 0) return;
+    if (!canMutateLibrary || selectedIds.size === 0) return;
     const target = bulkMoveTarget || null;
     for (const id of selectedIds) {
       await onMoveDocument(id, target);
@@ -264,7 +272,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
   };
 
   const handleBulkDelete = async () => {
-    if (!isOwner || selectedIds.size === 0) return;
+    if (!canMutateLibrary || selectedIds.size === 0) return;
     for (const id of selectedIds) {
       await onDeleteDocument(id);
     }
@@ -296,6 +304,14 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
             <p className="text-xs sm:text-sm text-ink-secondary">
               Select a folder to browse its documents. All folders and files sync directly with Supabase.
             </p>
+            {isMobileWrapper && (
+              <span
+                data-testid="mobile-view-only-pill"
+                className="inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-base/85 px-2.5 py-1 font-mono text-[10px] font-semibold text-ink-secondary"
+              >
+                View-only on mobile · Edit on desktop
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -330,7 +346,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
             placeholder="Search folders & docs…"
           />
 
-          {isOwner && (
+          {canMutateLibrary && (
             <div className="flex items-center gap-1 rounded-xl border border-ink-border bg-ink-elevated p-1">
               <button
                 type="button"
@@ -520,7 +536,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                                 >
                                   <FolderOpen className="h-3.5 w-3.5 text-ink-accent" /> Open Folder
                                 </button>
-                                {isOwner && (
+                                {canMutateLibrary && (
                                   <>
                                     <button
                                       type="button"
@@ -603,7 +619,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
               <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
                 Documents ({visibleDocs.length})
               </h2>
-              {visibleDocs.length > 0 && (
+              {canMutateLibrary && visibleDocs.length > 0 && (
                 <button
                   type="button"
                   onClick={toggleSelectAll}
@@ -627,13 +643,13 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
           </div>
 
           {/* Bulk Action Bar (mirrors Research section) */}
-          {selectedIds.size > 0 && (
+          {canMutateLibrary && selectedIds.size > 0 && (
             <div className="mclm-card flex flex-wrap items-center justify-between gap-2 border-ink-accent/40 bg-ink-accent/5 px-4 py-2.5">
               <span className="font-mono text-xs font-semibold text-ink-primary">
                 {selectedIds.size} selected
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                {isOwner && (
+                {canMutateLibrary && (
                   <>
                     <select
                       aria-label="Bulk move target folder"
@@ -696,18 +712,20 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          aria-label={`Select ${doc.title}`}
-                          onClick={() => toggleSelect(doc.id)}
-                          className={`flex h-5 w-5 items-center justify-center rounded border-2 transition ${
-                            isSelected
-                              ? 'border-ink-accent bg-ink-accent text-ink-accent-contrast'
-                              : 'border-ink-border bg-ink-base hover:border-ink-accent/60'
-                          }`}
-                        >
-                          {isSelected && <Check className="h-3 w-3" />}
-                        </button>
+                        {canMutateLibrary && (
+                          <button
+                            type="button"
+                            aria-label={`Select ${doc.title}`}
+                            onClick={() => toggleSelect(doc.id)}
+                            className={`flex h-5 w-5 items-center justify-center rounded border-2 transition ${
+                              isSelected
+                                ? 'border-ink-accent bg-ink-accent text-ink-accent-contrast'
+                                : 'border-ink-border bg-ink-base hover:border-ink-accent/60'
+                            }`}
+                          >
+                            {isSelected && <Check className="h-3 w-3" />}
+                          </button>
+                        )}
                         <span
                           className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${badgeStyle(
                             doc.fileType
@@ -770,20 +788,22 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
                               >
                                 <ExternalLink className="h-3.5 w-3.5 text-ink-secondary" />
-                                {isOwner && doc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
+                                {canMutateLibrary && doc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
                               </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  toggleSelect(doc.id);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
-                              >
-                                <Check className="h-3.5 w-3.5 text-ink-secondary" />
-                                {isSelected ? 'Deselect' : 'Select'}
-                              </button>
+                              {canMutateLibrary && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    toggleSelect(doc.id);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-primary hover:bg-ink-base"
+                                >
+                                  <Check className="h-3.5 w-3.5 text-ink-secondary" />
+                                  {isSelected ? 'Deselect' : 'Select'}
+                                </button>
+                              )}
 
                               {/* Download Format Picker */}
                               <button
@@ -823,7 +843,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                               )}
 
                               {/* Move to Folder (Owner only) */}
-                              {isOwner && (
+                              {canMutateLibrary && (
                                 <>
                                   <button
                                     type="button"
@@ -943,7 +963,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
-                  {previewDoc.fileType === 'pdf' && previewDoc.storagePath && (
+                  {!isMobileWrapper && previewDoc.fileType === 'pdf' && previewDoc.storagePath && (
                     <a
                       href={getLibraryFilePublicUrl(previewDoc.storagePath)}
                       target="_blank"
@@ -963,7 +983,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-ink-accent px-3 py-1.5 text-xs font-semibold text-ink-accent-contrast"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    {isOwner && previewDoc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
+                    {canMutateLibrary && previewDoc.fileType !== 'pdf' ? 'Open in Editor' : 'Open Reader'}
                   </button>
                   <button
                     type="button"
@@ -978,15 +998,17 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
               <div className="flex-1 overflow-auto overscroll-contain p-4 sm:p-6 space-y-3">
                 {previewDoc.fileType === 'pdf' && previewDoc.storagePath && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-accent/30 bg-ink-accent/10 px-3 py-2 text-xs text-ink-primary">
-                    <span>Extracted text preview — tap <strong>Open Reader</strong> for pages.</span>
-                    <a
-                      href={getLibraryFilePublicUrl(previewDoc.storagePath)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-accent"
-                    >
-                      <Download className="h-3 w-3" /> Original PDF
-                    </a>
+                    <span>Extracted text preview — tap <strong>Open Reader</strong> for the built-in PDF reader.</span>
+                    {!isMobileWrapper && (
+                      <a
+                        href={getLibraryFilePublicUrl(previewDoc.storagePath)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-ink-border bg-ink-elevated px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-accent"
+                      >
+                        <Download className="h-3 w-3" /> Original PDF
+                      </a>
+                    )}
                   </div>
                 )}
                 <div
@@ -1000,7 +1022,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
       </AnimatePresence>
 
       {/* Create / Rename Folder Modal */}
-      {folderModal && isOwner && (
+      {folderModal && canMutateLibrary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-ink-border bg-ink-elevated p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
@@ -1067,7 +1089,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
       )}
 
       {/* Create Document Modal */}
-      {docModal && isOwner && (
+      {docModal && canMutateLibrary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-ink-border bg-ink-elevated p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">

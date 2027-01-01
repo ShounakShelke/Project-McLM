@@ -2,7 +2,9 @@ import React, { useMemo } from 'react';
 import { AlertTriangle, ArrowLeft, Download, FileText } from 'lucide-react';
 import type { LibraryDocument, LibraryFolder } from '../types';
 import { getLibraryFilePublicUrl } from '../storage/libraryStore';
+import { useIsMobileWrapper } from '../utils/webviewCompat';
 import { DocumentStudio } from './library/DocumentStudio';
+import { MobileLibraryReader } from './library/MobileLibraryReader';
 
 interface DocBoundaryProps {
   doc: LibraryDocument;
@@ -101,6 +103,8 @@ export const LibraryStudioView: React.FC<LibraryStudioViewProps> = ({
   onSaveContent,
   onSavePdfToLibrary,
 }) => {
+  const isMobileWrapper = useIsMobileWrapper();
+
   const activeDoc = useMemo(
     () => (activeDocId ? documents.find((d) => d.id === activeDocId) || null : null),
     [documents, activeDocId]
@@ -131,16 +135,24 @@ export const LibraryStudioView: React.FC<LibraryStudioViewProps> = ({
 
   return (
     <DocumentErrorBoundary doc={activeDoc} onBack={onBackToHome}>
-      <DocumentStudio
-        doc={activeDoc}
-        folders={folders}
-        siblings={siblings}
-        isOwner={isOwner}
-        onBack={onBackToHome}
-        onSelectSibling={onSelectDocument}
-        onSaveContent={onSaveContent}
-        onSavePdfToLibrary={isOwner ? onSavePdfToLibrary : undefined}
-      />
+      {isMobileWrapper ? (
+        <MobileLibraryReader
+          doc={activeDoc}
+          folders={folders}
+          onBack={onBackToHome}
+        />
+      ) : (
+        <DocumentStudio
+          doc={activeDoc}
+          folders={folders}
+          siblings={siblings}
+          isOwner={isOwner}
+          onBack={onBackToHome}
+          onSelectSibling={onSelectDocument}
+          onSaveContent={onSaveContent}
+          onSavePdfToLibrary={isOwner ? onSavePdfToLibrary : undefined}
+        />
+      )}
     </DocumentErrorBoundary>
   );
 };
