@@ -1,4 +1,4 @@
-export type AppMode = 'research' | 'studio' | 'library';
+export type AppMode = 'home' | 'library' | 'research';
 export type ResearchSubTab = 'tracks' | 'surveys';
 export type ThemeMode = 'light' | 'dark' | 'eink';
 export type SessionRole = 'shounak' | 'guest';
@@ -70,13 +70,11 @@ export interface Paper {
   colabUrl: string;
   driveUrl: string;
   githubUrl: string;
-  overleafUrl: string;
   datasetNotes: string;
   methodologyNotes: string;
   links: ExternalLink[];
   benchmark: BenchmarkSuite;
   updatedAt: string;
-  // v2.0 Optional Track-1 2025–2026 metadata fields (backward compatible)
   bucket?: PaperBucket;
   year?: number;
   authors?: string;
@@ -109,7 +107,6 @@ export interface Survey {
   zoteroKey: string;
   takeaways: string;
   updatedAt: string;
-  // v2.0 optional fields
   code?: string;
   year?: number;
   authors?: string;
@@ -118,73 +115,42 @@ export interface Survey {
   isTopMrls?: boolean;
 }
 
-export interface StudioFile {
+export type LibraryFolderCategory =
+  | 'Research'
+  | 'Engineering'
+  | 'Notes'
+  | 'Reports'
+  | 'Archive';
+
+export type LibraryDocType = 'md' | 'docx' | 'pdf';
+
+export interface LibraryFolder {
   id: string;
   name: string;
-  language: 'latex' | 'markdown' | 'bibtex';
-  content: string;
-  updatedAt: string;
-}
-
-export interface AuthorBlock {
-  name: string;
-  lines: string[];
-  email?: string;
-}
-
-export type PaperTemplate = 'ieee' | 'springer' | 'acl';
-
-export interface LiteratureDraft {
-  id: string;
-  trackId: string;
-  libraryDocId?: string;
-  title: string;
-  subtitle: string;
-  author: string;
-  affiliation?: string;
-  email?: string;
-  keywords?: string;
-  template?: PaperTemplate;
-  targetVenue: string;
-  formatLock?: 'latex' | 'markdown';
-  paperIds: string[];
-  surveyIds: string[];
-  markdownContent: string;
-  latexContent: string;
-  bibtexContent: string;
-  files: StudioFile[];
-  layoutMode: 'twocolumn' | 'onecolumn';
-  status: 'Draft' | 'In Review' | 'Final';
-  tags: string[];
-  updatedAt: string;
+  category: LibraryFolderCategory;
+  parentId: string | null;
+  colorTag?: string | null;
   createdAt: string;
+  updatedAt: string;
 }
-
-export type LibraryCategory =
-  | 'Baseline Audit'
-  | 'Lit Survey'
-  | 'Methodology'
-  | 'Gaps'
-  | 'Report'
-  | 'Catalog'
-  | 'Studio Draft';
-
-export type LibraryFormat = 'markdown' | 'latex' | 'pdf' | 'docx';
 
 export interface LibraryDocument {
   id: string;
+  folderId: string | null;
   trackId: string;
   filename: string;
   title: string;
-  category: LibraryCategory;
-  format: LibraryFormat;
-  editableFormat?: 'markdown' | 'latex';
-  content: string;
-  sourceDataUrl?: string;
+  fileType: LibraryDocType;
+  category: LibraryFolderCategory;
+  contentText: string;
+  storagePath?: string | null;
+  sourceDataUrl?: string | null;
+  fileSizeBytes: number;
+  isPublic: boolean;
   tags: string[];
   summary: string;
-  updatedAt: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface WorkspaceData {

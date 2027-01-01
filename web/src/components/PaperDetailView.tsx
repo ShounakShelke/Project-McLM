@@ -4,7 +4,6 @@ import {
   Check,
   Code2,
   ExternalLink as ExternalLinkIcon,
-  FileText,
   FolderGit2,
   HardDrive,
   Link2,
@@ -185,7 +184,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
   };
 
   const redirectButtons: Array<{
-    key: 'colabUrl' | 'driveUrl' | 'githubUrl' | 'overleafUrl';
+    key: 'colabUrl' | 'driveUrl' | 'githubUrl';
     label: string;
     icon: React.ReactNode;
     placeholder: string;
@@ -207,12 +206,6 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       label: 'Open GitHub',
       icon: <FolderGit2 className="h-3.5 w-3.5" />,
       placeholder: 'https://github.com/...',
-    },
-    {
-      key: 'overleafUrl',
-      label: 'Open Overleaf',
-      icon: <FileText className="h-3.5 w-3.5" />,
-      placeholder: 'https://www.overleaf.com/project/...',
     },
   ];
 
@@ -245,7 +238,7 @@ export const PaperDetailView: React.FC<PaperDetailViewProps> = ({
       '```bash',
       `python paper_writing_cli.py \\`,
       `  --raw_materials_dir ./raw_materials \\`,
-      `  --latex_template_dir templates/cvpr2025 \\`,
+      `  --template_dir templates/cvpr2025 \\`,
       `  --output_dir ./outputs/${slug} \\`,
       `  --use_plotting true`,
       '```',

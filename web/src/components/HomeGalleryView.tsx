@@ -1,0 +1,673 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  ChevronRight,
+  Edit3,
+  FilePlus2,
+  FileText,
+  Folder,
+  FolderPlus,
+  Home,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import type {
+  LibraryDocType,
+  LibraryDocument,
+  LibraryFolder,
+  LibraryFolderCategory,
+} from '../types';
+import { decodeUploadedDocument, formatBytes } from '../utils/documentDecoders';
+import {
+  ExpandableSearchInput,
+  HoldToConfirmButton,
+  VelocityTiltCard,
+} from './ui/MotionPrimitives';
+import { AnimatedCounter, KineticText, TapPillGlide } from './ui/ObsidianPrimitives';
+
+interface HomeGalleryViewProps {
+  folders: LibraryFolder[];
+  documents: LibraryDocument[];
+  activeFolderId: string | null;
+  isOwner: boolean;
+  syncSource: 'supabase' | 'local';
+  onSelectFolder: (folderId: string | null) => void;
+  onOpenDocument: (docId: string) => void;
+  onCreateFolder: (name: string, category: LibraryFolderCategory, parentId: string | null) => Promise<void>;
+  onRenameFolder: (folderId: string, name: string, category: LibraryFolderCategory) => Promise<void>;
+  onDeleteFolder: (folderId: string) => Promise<void>;
+  onCreateDocument: (title: string, fileType: LibraryDocType, folderId: string | null) => Promise<void>;
+  onUploadDocument: (decoded: {
+    filename: string;
+    title: string;
+    fileType: LibraryDocType;
+    contentText: string;
+    summary: string;
+    fileSizeBytes: number;
+    sourceDataUrl?: string;
+    folderId: string | null;
+    category: LibraryFolderCategory;
+  }) => Promise<void>;
+  onDeleteDocument: (docId: string) => Promise<void>;
+}
+
+const CATEGORIES: Array<'All' | LibraryFolderCategory> = [
+  'All',
+  'Research',
+  'Engineering',
+  'Notes',
+  'Reports',
+  'Archive',
+];
+
+function badgeStyle(type: LibraryDocType): string {
+  switch (type) {
+    case 'pdf':
+      return 'border-ink-accent/45 bg-ink-accent/12 text-ink-accent';
+    case 'docx':
+      return 'border-ink-accent-bright/40 bg-ink-base text-ink-primary';
+    default:
+      return 'border-ink-border bg-ink-base text-ink-secondary';
+  }
+}
+
+export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
+  folders,
+  documents,
+  activeFolderId,
+  isOwner,
+  syncSource,
+  onSelectFolder,
+  onOpenDocument,
+  onCreateFolder,
+  onRenameFolder,
+  onDeleteFolder,
+  onCreateDocument,
+  onUploadDocument,
+  onDeleteDocument,
+}) => {
+  const [category, setCategory] = useState<'All' | LibraryFolderCategory>('All');
+  const [query, setQuery] = useState('');
+  const [folderModal, setFolderModal] = useState<{
+    mode: 'create' | 'rename';
+    parentId: string | null;
+    folderId?: string;
+    name: string;
+    category: LibraryFolderCategory;
+  } | null>(null);
+  const [docModal, setDocModal] = useState<{
+    title: string;
+    fileType: LibraryDocType;
+  } | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeFolder = useMemo(
+    () => (activeFolderId ? folders.find((f) => f.id === activeFolderId) || null : null),
+    [folders, activeFolderId]
+  );
+
+  // Build breadcrumb trail
+  const breadcrumbs = useMemo(() => {
+    const chain: LibraryFolder[] = [];
+    let cursor = activeFolder;
+    const seen = new Set<string>();
+    while (cursor && !seen.has(cursor.id)) {
+      seen.add(cursor.id);
+      chain.unshift(cursor);
+      cursor = cursor.parentId ? folders.find((f) => f.id === cursor!.parentId) || null : null;
+    }
+    return chain;
+  }, [activeFolder, folders]);
+
+  const q = query.trim().toLowerCase();
+
+  // Filtered folders at current level (or global search)
+  const visibleFolders = useMemo(() => {
+    return folders.filter((f) => {
+      if (q) {
+        if (!f.name.toLowerCase().includes(q) && !f.category.toLowerCase().includes(q)) return false;
+      } else {
+        if ((f.parentId || null) !== (activeFolderId || null)) return false;
+      }
+      if (category !== 'All' && f.category !== category) return false;
+      return true;
+    });
+  }, [folders, activeFolderId, category, q]);
+
+  // Filtered documents in current folder (or global search)
+  const visibleDocs = useMemo(() => {
+    return documents.filter((d) => {
+      if (q) {
+        if (
+          !d.title.toLowerCase().includes(q) &&
+          !d.filename.toLowerCase().includes(q) &&
+          !(d.summary || '').toLowerCase().includes(q) &&
+          !d.fileType.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+      } else if (activeFolderId) {
+        if (d.folderId !== activeFolderId) return false;
+      } else if (category !== 'All') {
+        const folder = folders.find((f) => f.id === d.folderId);
+        const docCat = folder?.category || d.category;
+        if (docCat !== category) return false;
+      }
+      return true;
+    });
+  }, [documents, folders, activeFolderId, category, q]);
+
+  // Live stats
+  const pdfCount = documents.filter((d) => d.fileType === 'pdf').length;
+  const editableCount = documents.filter((d) => d.fileType === 'md' || d.fileType === 'docx').length;
+
+  const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isOwner) return;
+    setUploadBusy(true);
+    setUploadError(null);
+    try {
+      const decoded = await decodeUploadedDocument(file);
+      await onUploadDocument({
+        ...decoded,
+        folderId: activeFolderId,
+        category: activeFolder?.category || (category === 'All' ? 'Research' : category),
+      });
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to decode uploaded file.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Home Document Gallery"
+      data-testid="home-gallery-view"
+      className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8"
+    >
+      {/* Editorial Hero + Live Stats */}
+      <div className="relative overflow-hidden rounded-2xl border border-ink-border bg-ink-elevated p-5 sm:p-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ink-accent/60 to-transparent"
+        />
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-ink-accent/35 bg-ink-accent/10 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-ink-accent">
+                <span className="h-1.5 w-1.5 rounded-full bg-ink-accent-secondary" />
+                Project McLM v3.1
+              </span>
+              <span className="rounded-full border border-ink-border bg-ink-base px-2.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                {syncSource === 'supabase' ? 'Supabase Live Sync' : 'Local Cache Ready'}
+              </span>
+            </div>
+            <KineticText
+              text="Document Suite & Library"
+              className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-ink-primary"
+            />
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Organized folder &amp; subfolder gallery synced across Markdown, DOCX rich editing,
+              and Adobe-style PDF reading.
+            </p>
+          </div>
+
+          {/* Rolling Metric Tiles */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {[
+              { label: 'Folders', value: folders.length },
+              { label: 'Documents', value: documents.length },
+              { label: 'PDFs', value: pdfCount },
+              { label: 'MD / DOCX', value: editableCount },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-xl border border-ink-border bg-ink-base/75 px-3.5 py-2.5 min-w-[92px]"
+              >
+                <div className="font-display text-xl sm:text-2xl font-bold text-ink-primary tabular-nums">
+                  <AnimatedCounter value={stat.value} />
+                </div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
+                  {stat.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Category Pills + Search + Owner CRUD Toolbar */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="overflow-x-auto pb-1">
+          <TapPillGlide
+            layoutId="home-category-pill"
+            value={category}
+            onChange={(val) => setCategory(val as 'All' | LibraryFolderCategory)}
+            tabs={CATEGORIES.map((c) => ({ value: c, label: c }))}
+            ariaLabel="Document category filter"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <ExpandableSearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Search folders, MD, DOCX, PDF…"
+          />
+
+          {isOwner && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setFolderModal({
+                    mode: 'create',
+                    parentId: activeFolderId,
+                    name: '',
+                    category: activeFolder?.category || (category === 'All' ? 'Research' : category),
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-ink-border bg-ink-elevated px-3 py-2 text-xs font-semibold text-ink-primary hover:border-ink-accent/50 transition"
+              >
+                <FolderPlus className="h-3.5 w-3.5 text-ink-accent" />
+                <span>{activeFolder ? 'New Subfolder' : 'New Folder'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDocModal({ title: '', fileType: 'md' })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-ink-accent px-3 py-2 text-xs font-semibold text-ink-accent-contrast hover:brightness-110 transition"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                <span>New Document</span>
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".md,.markdown,.docx,.pdf,.txt"
+                className="hidden"
+                onChange={handleFilePicked}
+              />
+              <button
+                type="button"
+                disabled={uploadBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-ink-accent/35 bg-ink-accent/10 px-3 py-2 text-xs font-semibold text-ink-accent hover:bg-ink-accent/20 disabled:opacity-60 transition"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>{uploadBusy ? 'Decoding…' : 'Upload File'}</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {uploadError && (
+        <div className="rounded-xl border border-ink-danger/35 bg-ink-danger/10 px-4 py-2 text-xs text-ink-danger">
+          {uploadError}
+        </div>
+      )}
+
+      {/* Breadcrumbs */}
+      <nav aria-label="Folder breadcrumbs" className="flex flex-wrap items-center gap-1.5 text-xs">
+        <button
+          type="button"
+          onClick={() => onSelectFolder(null)}
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium transition ${
+            activeFolderId === null
+              ? 'bg-ink-accent/12 text-ink-accent'
+              : 'text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary'
+          }`}
+        >
+          <Home className="h-3.5 w-3.5" />
+          <span>Home</span>
+        </button>
+        {category !== 'All' && (
+          <>
+            <ChevronRight className="h-3.5 w-3.5 text-ink-tertiary" />
+            <span className="rounded-lg bg-ink-base px-2 py-1 font-mono text-[11px] text-ink-secondary">
+              {category}
+            </span>
+          </>
+        )}
+        {breadcrumbs.map((crumb, idx) => (
+          <React.Fragment key={crumb.id}>
+            <ChevronRight className="h-3.5 w-3.5 text-ink-tertiary" />
+            <button
+              type="button"
+              onClick={() => onSelectFolder(crumb.id)}
+              className={`rounded-lg px-2 py-1 font-medium transition ${
+                idx === breadcrumbs.length - 1
+                  ? 'bg-ink-accent/12 text-ink-accent'
+                  : 'text-ink-secondary hover:bg-ink-elevated hover:text-ink-primary'
+              }`}
+            >
+              {crumb.name}
+            </button>
+          </React.Fragment>
+        ))}
+      </nav>
+
+      {/* Folders & Subfolders Grid */}
+      {(visibleFolders.length > 0 || !activeFolderId) && (
+        <div className="space-y-3">
+          <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
+            {activeFolder ? 'Subfolders' : 'Folders'} ({visibleFolders.length})
+          </h2>
+          {visibleFolders.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-8 text-center text-xs text-ink-secondary">
+              No folders match this view yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+              {visibleFolders.map((folder) => {
+                const subCount = folders.filter((f) => f.parentId === folder.id).length;
+                const docCount = documents.filter((d) => d.folderId === folder.id).length;
+                return (
+                  <VelocityTiltCard key={folder.id} className="h-full">
+                    <div className="group flex h-full flex-col justify-between rounded-2xl border border-ink-border bg-ink-elevated p-4 transition hover:border-ink-accent/45">
+                      <button
+                        type="button"
+                        onClick={() => onSelectFolder(folder.id)}
+                        className="flex flex-1 flex-col items-start text-left"
+                      >
+                        <div className="mb-3 flex w-full items-center justify-between">
+                          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-ink-accent/30 bg-ink-accent/10 text-ink-accent">
+                            <Folder className="h-5 w-5" />
+                          </span>
+                          <span className="rounded-full border border-ink-border bg-ink-base px-2 py-0.5 font-mono text-[10px] text-ink-secondary">
+                            {folder.category}
+                          </span>
+                        </div>
+                        <h3 className="font-heading text-base font-bold text-ink-primary group-hover:text-ink-accent transition-colors">
+                          {folder.name}
+                        </h3>
+                        <p className="mt-1 font-mono text-[11px] text-ink-secondary">
+                          {docCount} file{docCount === 1 ? '' : 's'}
+                          {subCount > 0 ? ` · ${subCount} subfolder${subCount === 1 ? '' : 's'}` : ''}
+                        </p>
+                      </button>
+
+                      {isOwner && (
+                        <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-ink-border pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFolderModal({
+                                mode: 'rename',
+                                parentId: folder.parentId,
+                                folderId: folder.id,
+                                name: folder.name,
+                                category: folder.category,
+                              })
+                            }
+                            aria-label={`Rename ${folder.name}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-ink-border bg-ink-base px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink-primary"
+                          >
+                            <Edit3 className="h-3 w-3" /> Rename
+                          </button>
+                          <HoldToConfirmButton
+                            onConfirm={() => onDeleteFolder(folder.id)}
+                            label="Delete"
+                            icon={<Trash2 className="h-3 w-3" />}
+                            className="rounded-lg border border-ink-danger/30 bg-ink-danger/10 px-2 py-1 text-[11px] font-medium text-ink-danger"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </VelocityTiltCard>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Documents Grid */}
+      <div className="space-y-3">
+        <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
+          Documents ({visibleDocs.length})
+        </h2>
+        {visibleDocs.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-10 text-center text-xs text-ink-secondary">
+            No documents in this folder yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {visibleDocs.map((doc) => {
+              const parentFolder = folders.find((f) => f.id === doc.folderId);
+              return (
+                <div
+                  key={doc.id}
+                  className="group flex flex-col justify-between rounded-2xl border border-ink-border bg-ink-elevated p-4 transition hover:border-ink-accent/45"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenDocument(doc.id)}
+                    className="flex flex-1 flex-col items-start text-left"
+                  >
+                    <div className="mb-2.5 flex w-full items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${badgeStyle(
+                          doc.fileType
+                        )}`}
+                      >
+                        {doc.fileType}
+                      </span>
+                      <span className="font-mono text-[10px] text-ink-tertiary">
+                        {formatBytes(doc.fileSizeBytes)}
+                      </span>
+                    </div>
+                    <h3 className="font-heading text-sm sm:text-base font-bold text-ink-primary group-hover:text-ink-accent transition-colors line-clamp-2">
+                      {doc.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs text-ink-secondary line-clamp-2">
+                      {doc.summary || 'Open in Library Studio to read or edit.'}
+                    </p>
+                  </button>
+
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink-border pt-2.5">
+                    <span className="inline-flex items-center gap-1 truncate font-mono text-[10px] text-ink-tertiary">
+                      <FileText className="h-3 w-3 shrink-0" />
+                      {parentFolder?.name || 'Root'}
+                    </span>
+                    {isOwner && (
+                      <HoldToConfirmButton
+                        onConfirm={() => onDeleteDocument(doc.id)}
+                        label="Delete"
+                        icon={<Trash2 className="h-3 w-3" />}
+                        className="rounded-lg border border-ink-danger/30 bg-ink-danger/10 px-2 py-1 text-[10px] font-semibold text-ink-danger"
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Create / Rename Folder Modal */}
+      {folderModal && isOwner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-ink-border bg-ink-elevated p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-heading text-base font-bold text-ink-primary">
+                {folderModal.mode === 'create'
+                  ? folderModal.parentId
+                    ? 'Create Subfolder'
+                    : 'Create Folder'
+                  : 'Rename Folder'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFolderModal(null)}
+                className="rounded-lg p-1 text-ink-secondary hover:text-ink-primary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!folderModal.name.trim()) return;
+                if (folderModal.mode === 'create') {
+                  await onCreateFolder(
+                    folderModal.name.trim(),
+                    folderModal.category,
+                    folderModal.parentId
+                  );
+                } else if (folderModal.folderId) {
+                  await onRenameFolder(
+                    folderModal.folderId,
+                    folderModal.name.trim(),
+                    folderModal.category
+                  );
+                }
+                setFolderModal(null);
+              }}
+            >
+              <label className="block space-y-1">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
+                  Folder Name
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={folderModal.name}
+                  onChange={(e) => setFolderModal({ ...folderModal, name: e.target.value })}
+                  placeholder="e.g. Literature Reviews"
+                  className="w-full rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-sm text-ink-primary outline-none focus:border-ink-accent"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
+                  Category
+                </span>
+                <select
+                  value={folderModal.category}
+                  onChange={(e) =>
+                    setFolderModal({
+                      ...folderModal,
+                      category: e.target.value as LibraryFolderCategory,
+                    })
+                  }
+                  className="w-full rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-sm text-ink-primary outline-none focus:border-ink-accent"
+                >
+                  {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setFolderModal(null)}
+                  className="rounded-xl border border-ink-border px-3.5 py-2 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-ink-accent px-4 py-2 text-xs font-semibold text-ink-accent-contrast hover:brightness-110"
+                >
+                  {folderModal.mode === 'create' ? 'Create' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create Document Modal */}
+      {docModal && isOwner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-ink-border bg-ink-elevated p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-heading text-base font-bold text-ink-primary">
+                Create New Document
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDocModal(null)}
+                className="rounded-lg p-1 text-ink-secondary hover:text-ink-primary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!docModal.title.trim()) return;
+                await onCreateDocument(docModal.title.trim(), docModal.fileType, activeFolderId);
+                setDocModal(null);
+              }}
+            >
+              <label className="block space-y-1">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
+                  Document Title
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={docModal.title}
+                  onChange={(e) => setDocModal({ ...docModal, title: e.target.value })}
+                  placeholder="e.g. Architecture Notes"
+                  className="w-full rounded-xl border border-ink-border bg-ink-base px-3 py-2 text-sm text-ink-primary outline-none focus:border-ink-accent"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { type: 'md', label: 'Markdown (.md)', desc: 'Split editor & preview' },
+                    { type: 'docx', label: 'Document (.docx)', desc: 'Google Docs-style WYSIWYG' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.type}
+                    type="button"
+                    onClick={() => setDocModal({ ...docModal, fileType: opt.type })}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      docModal.fileType === opt.type
+                        ? 'border-ink-accent bg-ink-accent/12'
+                        : 'border-ink-border bg-ink-base hover:border-ink-accent/40'
+                    }`}
+                  >
+                    <div className="font-heading text-xs font-bold text-ink-primary">{opt.label}</div>
+                    <div className="mt-0.5 text-[10px] text-ink-secondary">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDocModal(null)}
+                  className="rounded-xl border border-ink-border px-3.5 py-2 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-ink-accent px-4 py-2 text-xs font-semibold text-ink-accent-contrast hover:brightness-110"
+                >
+                  Create &amp; Open
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};

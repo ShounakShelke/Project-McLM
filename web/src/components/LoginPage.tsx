@@ -101,7 +101,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
         <div className="mclm-liquid-glass inline-flex items-center gap-2 rounded-full border border-ink-border px-4 py-1.5 font-mono text-xs font-semibold text-ink-secondary">
           <LiveStatusDot color="accent" />
-          <span>Project McLM · v3.0</span>
+          <span>Project McLM · v3.1</span>
         </div>
         <div className="flex items-center gap-2">
           <InstallAppButton />
@@ -122,16 +122,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
           <KineticText
             as="h1"
-            text="Project McLM v3.0"
+            text="Project McLM v3.1"
             className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink-primary"
           />
           <p className="mx-auto max-w-xl text-xs sm:text-sm leading-relaxed text-ink-secondary">
-            Zero-backend research portal, LaTeX/Markdown studio, benchmark suite, and document archive.
+            Supabase-synced Document Suite &amp; Library (Markdown, DOCX, PDF) with categorized folders and research tracking.
             Guest access is strictly read-only; admin writes are enforced via Supabase Auth &amp; RLS.
           </p>
         </div>
 
-        <HeroAppFrame title="Project McLM · Profile Gate" badge="v3.0 Live" showBeam>
+        <HeroAppFrame title="Project McLM · Profile Gate" badge="v3.1 Live" showBeam>
           <div className="p-5 sm:p-7 space-y-6">
             {/* Two Profile Cards */}
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -160,7 +160,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    Full read &amp; write access to Supabase Tracks, Papers, Benchmarks, Surveys, LM-Studio, Library &amp; The Skrewer.
+                    Full read &amp; write access to Supabase folders, documents (MD/DOCX/PDF), research tracks, papers, and The Skrewer.
                   </p>
                 </div>
               </ToggleSquashButton>
@@ -190,7 +190,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    Browse live synced research tracks, papers, benchmark charts, surveys, LM-Studio &amp; Library in view-only mode.
+                    Browse live synced folders, read Markdown, DOCX &amp; PDF documents, and explore research tracks in view-only mode.
                   </p>
                 </div>
               </ToggleSquashButton>
@@ -301,15 +301,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           />
           <BentoCard
             label="Authoring"
-            value="LM-Studio"
-            hint="IEEE, Springer & ACL A4"
+            value="MD · DOCX · PDF"
+            hint="Markdown, DOCX & PDF"
             accent="emerald"
             icon={<FileCode2 className="h-4 w-4" />}
           />
           <BentoCard
             label="Archive"
             value="Library"
-            hint=".md, .tex, .pdf & .docx"
+            hint=".md, .docx & .pdf"
             accent="amber"
             icon={<Library className="h-4 w-4" />}
           />
@@ -325,7 +325,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       {/* Footer */}
       <footer className="text-center font-mono text-[11px] text-ink-tertiary">
-        Project McLM v3.0 · Made with{' '}
+        Project McLM v3.1 · Made with{' '}
         <Heart className="inline h-3 w-3 fill-ink-danger text-ink-danger align-text-bottom" /> by
         Shounak Shelke
       </footer>

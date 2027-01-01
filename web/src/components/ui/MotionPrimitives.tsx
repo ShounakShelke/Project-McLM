@@ -939,15 +939,15 @@ export const WorkspaceSkeletonGrid: React.FC<{ count?: number }> = ({ count = 6 
  * Slow-drifting GPU radial gradient orbs shifting hue subtly per active workspace mode.
  */
 export const AmbientInkOrbs: React.FC<{ mode?: AppMode; active?: boolean }> = ({
-  mode = 'research',
+  mode = 'home',
   active = false,
 }) => {
   const accentColors =
-    mode === 'studio'
-      ? { a: 'rgba(52, 211, 153, 0.14)', b: 'rgba(99, 140, 255, 0.14)' }
+    mode === 'home'
+      ? { a: 'rgba(232, 0, 32, 0.16)', b: 'rgba(122, 0, 16, 0.18)' }
       : mode === 'library'
-        ? { a: 'rgba(139, 92, 246, 0.15)', b: 'rgba(99, 140, 255, 0.12)' }
-        : { a: 'rgba(99, 140, 255, 0.18)', b: 'rgba(52, 211, 153, 0.08)' };
+        ? { a: 'rgba(255, 59, 72, 0.14)', b: 'rgba(232, 0, 32, 0.12)' }
+        : { a: 'rgba(232, 0, 32, 0.12)', b: 'rgba(255, 242, 0, 0.05)' };
 
   return (
     <div

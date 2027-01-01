@@ -746,7 +746,6 @@ export const TRACK1_PAPERS_2025_2026: Paper[] = RAW_PAPERS.map((spec) => {
     colabUrl: `${COLAB_BASE}/${spec.notebook}`,
     driveUrl: isAnchorA1 ? 'https://drive.google.com/drive/my-drive' : '',
     githubUrl: `${REPO_BASE}/blob/main/notebooks/${spec.notebook}`,
-    overleafUrl: isAnchorA1 ? 'https://www.overleaf.com/' : '',
     datasetNotes: [
       `**Authors:** ${spec.authors}`,
       `**Year / Venue:** ${spec.year} · ${spec.targetVenue}`,

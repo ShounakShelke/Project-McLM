@@ -5,13 +5,13 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Plus Jakarta Sans"', '"Inter"', 'system-ui', 'sans-serif'],
-        heading: ['"Plus Jakarta Sans"', '"Inter"', 'system-ui', 'sans-serif'],
-        sans: ['"Inter"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        display: ['"Space Grotesk"', '"Inter"', 'system-ui', 'sans-serif'],
+        heading: ['"Space Grotesk"', '"Inter"', 'system-ui', 'sans-serif'],
+        sans: ['"Inter"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
-        /* 3-Theme Adaptive Palette (Light / Dark / E-Ink) */
+        /* v3.1 3-Theme Adaptive Palette (Carbon Dark / Paper Light / Dark E-Ink) */
         'ink-void': 'var(--ink-void)',
         'ink-base': 'var(--ink-base)',
         'ink-elevated': 'var(--ink-elevated)',
@@ -24,6 +24,9 @@ export default {
         'ink-secondary': 'var(--ink-text-secondary)',
         'ink-tertiary': 'var(--ink-text-tertiary)',
         'ink-accent': 'var(--ink-accent)',
+        'ink-accent-deep': 'var(--ink-accent-deep)',
+        'ink-accent-bright': 'var(--ink-accent-bright)',
+        'ink-accent-secondary': 'var(--ink-accent-secondary)',
         'ink-accent-contrast': 'var(--ink-accent-contrast)',
         'ink-success': 'var(--ink-success)',
         'ink-warning': 'var(--ink-warning)',
@@ -35,7 +38,7 @@ export default {
         'surface-alt': 'var(--ink-base)',
         borderc: 'var(--ink-border-subtle)',
         primary: 'var(--ink-accent)',
-        accent: 'var(--ink-danger)',
+        accent: 'var(--ink-accent-bright)',
         positive: 'var(--ink-success)',
         warning: 'var(--ink-warning)',
         ink: 'var(--ink-text-primary)',

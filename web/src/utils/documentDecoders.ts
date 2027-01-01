@@ -1,44 +1,40 @@
-import type { LibraryFormat } from '../types';
+import type { LibraryDocType } from '../types';
 
 export interface DecodedFileResult {
   filename: string;
   title: string;
-  format: LibraryFormat;
-  rawText: string;
+  fileType: LibraryDocType;
+  contentText: string;
   summary: string;
+  fileSizeBytes: number;
   sourceDataUrl?: string;
 }
 
-const MAX_DATA_URL_BYTES = 1.5 * 1024 * 1024; // Avoid blowing up localStorage/Supabase rows
+const MAX_DATA_URL_BYTES = 4 * 1024 * 1024;
 
 function cleanTitleFromFilename(name: string): string {
-  return name.replace(/\.(md|markdown|tex|latex|pdf|docx|txt)$/i, '').replace(/[_-]+/g, ' ').trim() || 'Untitled Document';
+  return (
+    name
+      .replace(/\.(md|markdown|pdf|docx|txt)$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .trim() || 'Untitled Document'
+  );
 }
 
-function summarizeText(text: string): string {
-  const plain = text
-    .replace(/\\documentclass[\s\S]*?\\begin\{document\}/g, '')
-    .replace(/\\[a-zA-Z]+\*?(?:\[[^\]]*\])?/g, ' ')
-    .replace(/[#>*_`{}$|]/g, ' ')
+export function summarizeText(text: string): string {
+  const plain = (text || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[#>*_`~{}|[\]()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return plain.slice(0, 180) || 'Decoded research document.';
+  return plain.slice(0, 180) || 'Document stored in Project McLM Library.';
 }
 
-function escapeTexSpecials(input: string): string {
-  return input
-    .replace(/\\/g, '\\textbackslash{}')
-    .replace(/([&%$#_{}])/g, '\\$1')
-    .replace(/\^/g, '\\textasciicircum{}')
-    .replace(/~/g, '\\textasciitilde{}');
-}
-
-export function detectLibraryFormat(filename: string): LibraryFormat {
+export function detectDocType(filename: string): LibraryDocType {
   const lower = filename.toLowerCase();
-  if (lower.endsWith('.tex') || lower.endsWith('.latex')) return 'latex';
   if (lower.endsWith('.pdf')) return 'pdf';
   if (lower.endsWith('.docx')) return 'docx';
-  return 'markdown';
+  return 'md';
 }
 
 async function fileToOptionalDataUrl(file: File): Promise<string | undefined> {
@@ -54,8 +50,20 @@ async function fileToOptionalDataUrl(file: File): Promise<string | undefined> {
 async function decodeDocxFile(file: File): Promise<string> {
   const mammoth = await import('mammoth');
   const arrayBuffer = await file.arrayBuffer();
-  const result = await mammoth.extractRawText({ arrayBuffer });
-  return (result.value || '').replace(/\r\n/g, '\n').trim();
+  try {
+    const htmlRes = await mammoth.convertToHtml({ arrayBuffer });
+    if (htmlRes.value && htmlRes.value.trim()) {
+      return htmlRes.value.trim();
+    }
+  } catch {
+    // Fallback to raw text extraction
+  }
+  const textRes = await mammoth.extractRawText({ arrayBuffer });
+  const text = (textRes.value || '').replace(/\r\n/g, '\n').trim();
+  return text
+    .split(/\n{2,}/)
+    .map((p) => `<p>${p.replace(/\n/g, '<br/>')}</p>`)
+    .join('\n');
 }
 
 async function decodePdfFile(file: File): Promise<string> {
@@ -85,7 +93,8 @@ async function decodePdfFile(file: File): Promise<string> {
         if (currentLine.trim()) lines.push(currentLine.trim());
         currentLine = text;
       } else {
-        currentLine += (currentLine && !currentLine.endsWith(' ') && !text.startsWith(' ') ? ' ' : '') + text;
+        currentLine +=
+          (currentLine && !currentLine.endsWith(' ') && !text.startsWith(' ') ? ' ' : '') + text;
       }
       if (y !== null) lastY = y;
     }
@@ -95,75 +104,42 @@ async function decodePdfFile(file: File): Promise<string> {
     }
   }
 
-  return pages.join('\n\n').trim() || 'No extractable text found in this PDF (it may be scanned or image-only).';
+  return (
+    pages.join('\n\n').trim() ||
+    'No extractable text found in this PDF (it may be scanned or image-only).'
+  );
 }
 
 export async function decodeUploadedDocument(file: File): Promise<DecodedFileResult> {
-  const format = detectLibraryFormat(file.name);
+  const fileType = detectDocType(file.name);
   const title = cleanTitleFromFilename(file.name);
-  let rawText = '';
+  let contentText = '';
   let sourceDataUrl: string | undefined;
 
-  if (format === 'docx') {
-    rawText = await decodeDocxFile(file);
+  if (fileType === 'docx') {
+    contentText = await decodeDocxFile(file);
     sourceDataUrl = await fileToOptionalDataUrl(file);
-  } else if (format === 'pdf') {
-    rawText = await decodePdfFile(file);
+  } else if (fileType === 'pdf') {
+    contentText = await decodePdfFile(file);
     sourceDataUrl = await fileToOptionalDataUrl(file);
   } else {
-    rawText = await file.text();
+    contentText = await file.text();
   }
 
   return {
     filename: file.name,
     title,
-    format,
-    rawText,
-    summary: summarizeText(rawText),
+    fileType,
+    contentText,
+    summary: summarizeText(contentText),
+    fileSizeBytes: file.size || new Blob([contentText]).size,
     sourceDataUrl,
   };
 }
 
-export function convertDecodedTextToMarkdown(title: string, rawText: string): string {
-  const trimmed = rawText.trim();
-  if (/^#\s+/m.test(trimmed)) return trimmed;
-  return `# ${title}\n\n${trimmed}\n`;
-}
-
-export function convertDecodedTextToLatex(title: string, rawText: string): string {
-  const safeTitle = escapeTexSpecials(title || 'Decoded Document');
-  const paragraphs = rawText
-    .replace(/\r\n/g, '\n')
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-
-  const bodyLines = paragraphs.map((p) => {
-    const mdHeading = p.match(/^(#{1,3})\s+(.+)/);
-    if (mdHeading) {
-      const cmd =
-        mdHeading[1].length === 1
-          ? 'section'
-          : mdHeading[1].length === 2
-            ? 'subsection'
-            : 'subsubsection';
-      return `\\${cmd}{${escapeTexSpecials(mdHeading[2].trim())}}`;
-    }
-    return escapeTexSpecials(p.replace(/\n/g, ' '));
-  });
-
-  return `\\documentclass[conference]{IEEEtran}
-\\begin{document}
-
-\\title{${safeTitle}}
-\\author{Shounak Shelke}
-
-\\begin{abstract}
-Decoded into LaTeX from uploaded document via Project McLM LM-Studio.
-\\end{abstract}
-
-\\section{Content}
-${bodyLines.join('\n\n') || 'Start editing your document here.'}
-
-\\end{document}`;
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

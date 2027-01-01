@@ -59,7 +59,7 @@ const V3_HIGHLIGHTS = [
   },
   {
     title: 'Keyboard-First ⌘K Palette',
-    detail: 'Instant jump across Research, LM-Studio, Library, papers & live Supabase Sync.',
+    detail: 'Instant jump across Home Gallery, Library Studio, Storage Tree, Research & live Supabase Sync.',
   },
   {
     title: 'Expanded Topbar & Skrewer Stats',

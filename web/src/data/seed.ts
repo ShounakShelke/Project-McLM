@@ -13,7 +13,6 @@ function t3Links(paperCode: string, slug: string, paperUrl: string, venueLabel: 
     colabUrl: `${COLAB_BASE}/${nbPath}`,
     driveUrl: '',
     githubUrl: `${REPO_BASE}/blob/main/${nbPath}`,
-    overleafUrl: '',
     links: [
       {
         id: `link-${paperCode.toLowerCase()}-paper`,
@@ -77,7 +76,6 @@ export function createStarterSeed(): WorkspaceData {
         colabUrl: 'https://colab.research.google.com/',
         driveUrl: 'https://drive.google.com/drive/my-drive',
         githubUrl: '',
-        overleafUrl: 'https://www.overleaf.com/',
         datasetNotes:
           'HaluEval-QA-500 (Raw vs Audited) & TruthfulQA deterministic slice. Mod A removes duplicates, malformed prompts, and noisy labels into audited_eval.jsonl. Drive path: /content/drive/MyDrive/McLM_Research/track1/.',
         methodologyNotes:
@@ -116,7 +114,6 @@ export function createStarterSeed(): WorkspaceData {
         colabUrl: `${COLAB_BASE}/notebooks/13_llm_kg_symbiosis.ipynb`,
         driveUrl: '',
         githubUrl: `${REPO_BASE}/blob/main/notebooks/13_llm_kg_symbiosis.ipynb`,
-        overleafUrl: '',
         datasetNotes: '',
         methodologyNotes: '',
         links: [

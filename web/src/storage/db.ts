@@ -3,13 +3,8 @@ import type {
   AppMode,
   BenchmarkSuite,
   ExternalLink,
-  LibraryCategory,
-  LibraryDocument,
-  LibraryFormat,
-  LiteratureDraft,
   Paper,
   PaperStatus,
-  StudioFile,
   Survey,
   SurveyStatus,
   ThemeMode,
@@ -41,7 +36,6 @@ interface PaperRow {
   colab_url: string;
   drive_url: string;
   github_url: string;
-  overleaf_url: string;
   dataset_notes: string;
   methodology_notes: string;
   links: ExternalLink[] | null;
@@ -57,40 +51,6 @@ interface SurveyRow {
   status: string;
   zotero_key: string;
   takeaways: string;
-  updated_at: string;
-}
-
-interface DraftRow {
-  id: string;
-  track_id: string;
-  title: string;
-  subtitle: string;
-  author: string;
-  target_venue: string;
-  paper_ids: string[] | null;
-  survey_ids: string[] | null;
-  markdown_content: string;
-  latex_content: string;
-  bibtex_content: string;
-  files: StudioFile[] | null;
-  layout_mode: string;
-  status: string;
-  tags: string[] | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface LibraryDocRow {
-  id: string;
-  track_id: string;
-  filename: string;
-  title: string;
-  category: string;
-  format: string;
-  content: string;
-  tags: string[] | null;
-  summary: string;
-  created_at: string;
   updated_at: string;
 }
 
@@ -125,15 +85,6 @@ export function sanitizeBenchmarkSuite(b: BenchmarkSuite | null | undefined): Be
       notes: typeof r.notes === 'string' ? r.notes : '',
     })),
   };
-}
-
-function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
-  if (!error) return false;
-  return (
-    error.code === 'PGRST205' ||
-    error.code === '42P01' ||
-    /does not exist|Could not find the table/i.test(error.message || '')
-  );
 }
 
 function mapTrackFromRow(r: TrackRow): Track {
@@ -173,7 +124,6 @@ function mapPaperFromRow(r: PaperRow): Paper {
     colabUrl: r.colab_url ?? '',
     driveUrl: r.drive_url ?? '',
     githubUrl: r.github_url ?? '',
-    overleafUrl: r.overleaf_url ?? '',
     datasetNotes: r.dataset_notes ?? '',
     methodologyNotes: r.methodology_notes ?? '',
     links: Array.isArray(r.links) ? r.links : [],
@@ -197,7 +147,6 @@ function mapPaperToRow(p: Paper): PaperRow {
     colab_url: p.colabUrl || '',
     drive_url: p.driveUrl || '',
     github_url: p.githubUrl || '',
-    overleaf_url: p.overleafUrl || '',
     dataset_notes: p.datasetNotes || '',
     methodology_notes: p.methodologyNotes || '',
     links: Array.isArray(p.links) ? p.links : [],
@@ -229,95 +178,6 @@ function mapSurveyToRow(s: Survey): SurveyRow {
     zotero_key: s.zoteroKey || '',
     takeaways: s.takeaways || '',
     updated_at: s.updatedAt || new Date().toISOString(),
-  };
-}
-
-function mapDraftFromRow(r: DraftRow): LiteratureDraft {
-  const files = Array.isArray(r.files) ? r.files : [];
-  const primary = files.find((f) => f.language !== 'bibtex') || files[0];
-  return {
-    id: r.id,
-    trackId: r.track_id || 'track-1',
-    title: r.title || 'Untitled Draft',
-    subtitle: r.subtitle || '',
-    author: r.author || 'Shounak Shelke',
-    targetVenue: r.target_venue || 'EMNLP / ACL Findings',
-    formatLock: primary?.language === 'markdown' ? 'markdown' : 'latex',
-    paperIds: Array.isArray(r.paper_ids) ? r.paper_ids : [],
-    surveyIds: Array.isArray(r.survey_ids) ? r.survey_ids : [],
-    markdownContent: r.markdown_content || '',
-    latexContent: r.latex_content || '',
-    bibtexContent: r.bibtex_content || '',
-    files,
-    layoutMode: r.layout_mode === 'onecolumn' ? 'onecolumn' : 'twocolumn',
-    status: r.status === 'In Review' || r.status === 'Final' ? r.status : 'Draft',
-    tags: Array.isArray(r.tags) ? r.tags : [],
-    createdAt: r.created_at || new Date().toISOString(),
-    updatedAt: r.updated_at || new Date().toISOString(),
-  };
-}
-
-function mapDraftToRow(d: LiteratureDraft): DraftRow {
-  return {
-    id: d.id,
-    track_id: d.trackId || 'track-1',
-    title: d.title || 'Untitled Draft',
-    subtitle: d.subtitle || '',
-    author: d.author || 'Shounak Shelke',
-    target_venue: d.targetVenue || 'EMNLP / ACL Findings',
-    paper_ids: d.paperIds || [],
-    survey_ids: d.surveyIds || [],
-    markdown_content: d.markdownContent || '',
-    latex_content: d.latexContent || '',
-    bibtex_content: d.bibtexContent || '',
-    files: d.files || [],
-    layout_mode: d.layoutMode || 'twocolumn',
-    status: d.status || 'Draft',
-    tags: d.tags || [],
-    created_at: d.createdAt || new Date().toISOString(),
-    updated_at: d.updatedAt || new Date().toISOString(),
-  };
-}
-
-function normalizeLibraryFormat(raw: string, filename = ''): LibraryFormat {
-  const lower = (raw || '').toLowerCase();
-  if (lower === 'latex' || lower === 'tex' || filename.toLowerCase().endsWith('.tex')) return 'latex';
-  if (lower === 'pdf' || filename.toLowerCase().endsWith('.pdf')) return 'pdf';
-  if (lower === 'docx' || filename.toLowerCase().endsWith('.docx')) return 'docx';
-  return 'markdown';
-}
-
-function mapLibraryDocFromRow(r: LibraryDocRow): LibraryDocument {
-  const format = normalizeLibraryFormat(r.format, r.filename);
-  return {
-    id: r.id,
-    trackId: r.track_id || 'track-1',
-    filename: r.filename || 'document.md',
-    title: r.title || r.filename || 'Untitled',
-    category: (r.category || 'Report') as LibraryCategory,
-    format,
-    editableFormat: format === 'latex' ? 'latex' : format === 'markdown' ? 'markdown' : undefined,
-    content: r.content || '',
-    tags: Array.isArray(r.tags) ? r.tags : [],
-    summary: r.summary || '',
-    createdAt: r.created_at || new Date().toISOString(),
-    updatedAt: r.updated_at || new Date().toISOString(),
-  };
-}
-
-function mapLibraryDocToRow(doc: LibraryDocument): LibraryDocRow {
-  return {
-    id: doc.id,
-    track_id: doc.trackId || 'track-1',
-    filename: doc.filename,
-    title: doc.title,
-    category: doc.category,
-    format: doc.format,
-    content: doc.content,
-    tags: doc.tags || [],
-    summary: doc.summary || '',
-    created_at: doc.createdAt || new Date().toISOString(),
-    updated_at: doc.updatedAt || new Date().toISOString(),
   };
 }
 
@@ -521,77 +381,6 @@ export interface TableQueryResult<T> {
   tableMissing: boolean;
 }
 
-export async function listLiteratureDrafts(): Promise<TableQueryResult<LiteratureDraft>> {
-  const { data, error } = await supabase
-    .from('literature_drafts')
-    .select('*')
-    .order('updated_at', { ascending: false });
-  if (error) {
-    if (isMissingTableError(error)) return { items: [], tableMissing: true };
-    throw error;
-  }
-  return { items: (data as DraftRow[]).map(mapDraftFromRow), tableMissing: false };
-}
-
-export async function putLiteratureDraft(draft: LiteratureDraft): Promise<LiteratureDraft> {
-  const { data, error } = await supabase
-    .from('literature_drafts')
-    .upsert(mapDraftToRow(draft), { onConflict: 'id' })
-    .select('*');
-  if (error) {
-    if (isMissingTableError(error)) {
-      throw new Error(
-        'Table "literature_drafts" is missing in Supabase. Run web/supabase_migration_v2.sql in the Supabase SQL Editor.'
-      );
-    }
-    throw error;
-  }
-  if (!data || data.length === 0) {
-    throw new Error('Draft was not saved to Supabase. Ensure you are signed in as Admin.');
-  }
-  return mapDraftFromRow(data[0] as DraftRow);
-}
-
-export async function removeLiteratureDraft(id: string): Promise<void> {
-  const { error } = await supabase.from('literature_drafts').delete().eq('id', id);
-  if (error) throw error;
-}
-
-export async function listLibraryDocuments(): Promise<TableQueryResult<LibraryDocument>> {
-  const { data, error } = await supabase
-    .from('library_documents')
-    .select('*')
-    .order('updated_at', { ascending: false });
-  if (error) {
-    if (isMissingTableError(error)) return { items: [], tableMissing: true };
-    throw error;
-  }
-  return { items: (data as LibraryDocRow[]).map(mapLibraryDocFromRow), tableMissing: false };
-}
-
-export async function putLibraryDocument(doc: LibraryDocument): Promise<LibraryDocument> {
-  const { data, error } = await supabase
-    .from('library_documents')
-    .upsert(mapLibraryDocToRow(doc), { onConflict: 'id' })
-    .select('*');
-  if (error) {
-    if (isMissingTableError(error)) {
-      throw new Error(
-        'Table "library_documents" is missing in Supabase. Run web/supabase_migration_v2.sql in the Supabase SQL Editor.'
-      );
-    }
-    throw error;
-  }
-  if (!data || data.length === 0) {
-    throw new Error('Library document was not saved to Supabase. Ensure you are signed in as Admin.');
-  }
-  return mapLibraryDocFromRow(data[0] as LibraryDocRow);
-}
-
-export async function removeLibraryDocument(id: string): Promise<void> {
-  const { error } = await supabase.from('library_documents').delete().eq('id', id);
-  if (error) throw error;
-}
 
 // Legacy pre-Supabase IndexedDB migration helper (safe no-op if absent)
 export async function readLegacyIndexedDbWorkspace(): Promise<WorkspaceData | null> {

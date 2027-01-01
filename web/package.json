@@ -1,8 +1,8 @@
 {
   "name": "project-mclm",
   "private": true,
-  "version": "3.0.0",
-  "description": "Project McLM — Zero-Backend Research & Experiment Portal for Shounak Shelke",
+  "version": "3.1.0",
+  "description": "Project McLM v3.1 — Supabase-Synced Document Suite & Library (Markdown, DOCX, PDF) and Research Workspace for Shounak Shelke",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,7 +17,6 @@
     "framer-motion": "^15.0.3",
     "gsap": "^3.15.1",
     "jspdf": "^4.2.1",
-    "katex": "^0.19.1",
     "lucide-react": "^0.475.0",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
@@ -29,7 +28,6 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/file-saver": "^2.0.7",
-    "@types/katex": "^0.16.8",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",

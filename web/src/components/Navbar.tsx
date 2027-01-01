@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  FileCode2,
   FlaskConical,
+  FolderTree,
   Heart,
+  Home,
   Library,
+  LogIn,
   LogOut,
   RefreshCw,
   Search,
@@ -35,6 +37,8 @@ interface NavbarProps {
   onSync: () => Promise<void> | void;
   onOpenBackup: () => void;
   onOpenCommand: () => void;
+  onToggleTree: () => void;
+  treeOpen: boolean;
   onSignOut: () => void;
 }
 
@@ -45,9 +49,9 @@ const NAV_ITEMS: Array<{
   shortcut: string;
   icon: React.FC<{ className?: string }>;
 }> = [
-  { mode: 'research', label: 'Research', shortLabel: 'Research', shortcut: '1', icon: FlaskConical },
-  { mode: 'studio', label: 'LM-Studio', shortLabel: 'Studio', shortcut: '2', icon: FileCode2 },
-  { mode: 'library', label: 'Library', shortLabel: 'Library', shortcut: '3', icon: Library },
+  { mode: 'home', label: 'Home', shortLabel: 'Home', shortcut: '1', icon: Home },
+  { mode: 'library', label: 'Library', shortLabel: 'Library', shortcut: '2', icon: Library },
+  { mode: 'research', label: 'Research', shortLabel: 'Research', shortcut: '3', icon: FlaskConical },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -61,9 +65,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSync,
   onOpenBackup,
   onOpenCommand,
+  onToggleTree,
+  treeOpen,
   onSignOut,
 }) => {
-  const isAdmin = role === 'shounak';
+  const isOwner = role === 'shounak';
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -75,7 +81,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      {/* Project McLM v3.0 — Larger Command Topbar */}
       <header
         style={{
           backgroundColor: scrolled ? 'var(--ink-chrome-bg)' : 'var(--ink-glass)',
@@ -86,67 +91,81 @@ export const Navbar: React.FC<NavbarProps> = ({
             : 'border-ink-border shadow-[0_8px_28px_rgba(0,0,0,0.08),inset_0_1px_0_var(--ink-border-specular)]'
         }`}
       >
-        {/* Top subtle accent hairline catchlight */}
+        {/* Top crimson accent hairline catchlight */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ink-accent/45 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ink-accent/60 to-transparent"
         />
 
-        <div className="mx-auto flex w-full max-w-none items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-7 sm:py-3.5 lg:py-4">
-          {/* LEFT: Larger Brand + Interactive v3.0 Release Pill + Role Chip */}
-          <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
+        <div className="mx-auto flex w-full max-w-none items-center justify-between gap-2.5 px-3 py-2.5 sm:px-6 lg:px-7 sm:py-3">
+          {/* LEFT: Brand + Storage Tree Trigger + Role Badge */}
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
-              onClick={() => onModeChange('research')}
-              className="group flex shrink-0 items-center gap-3 rounded-xl p-0.5 transition hover:opacity-95"
-              title="Project McLM — Home"
+              onClick={() => onModeChange('home')}
+              className="group flex shrink-0 items-center gap-2.5 rounded-xl p-0.5 transition hover:opacity-95"
+              title="Project McLM v3.1 — Home Gallery"
             >
               <McLMLogo
                 variant="compact"
-                className="shrink-0 scale-110 transition-transform duration-200 group-hover:scale-[1.15]"
+                className="shrink-0 scale-105 transition-transform duration-200 group-hover:scale-110"
               />
               <div className="hidden sm:flex flex-col items-start text-left leading-none">
-                <span className="font-heading text-lg lg:text-xl font-bold tracking-tight text-ink-primary">
+                <span className="font-heading text-base lg:text-lg font-bold tracking-tight text-ink-primary">
                   Project McLM
                 </span>
-                <span className="mt-1 hidden xl:inline-flex items-center gap-1 font-mono text-[10.5px] tracking-wide text-ink-secondary">
-                  Made with{' '}
-                  <Heart className="inline h-3 w-3 fill-ink-danger text-ink-danger align-middle" />{' '}
-                  by Shounak Shelke
+                <span className="mt-0.5 hidden xl:inline-flex items-center gap-1 font-mono text-[10px] tracking-wide text-ink-secondary">
+                  v3.1 · Made with{' '}
+                  <Heart className="inline h-2.5 w-2.5 fill-ink-accent text-ink-accent align-middle" />{' '}
+                  by Shounak
                 </span>
               </div>
-              <span className="sm:hidden font-heading text-base font-bold tracking-tight text-ink-primary">
+              <span className="sm:hidden font-heading text-sm font-bold tracking-tight text-ink-primary">
                 McLM
               </span>
             </button>
 
-            <span aria-hidden="true" className="hidden md:block h-6 w-px bg-ink-border" />
+            {/* Storage Tree Popup Trigger (⌘B / Ctrl+B) */}
+            <button
+              type="button"
+              onClick={onToggleTree}
+              aria-expanded={treeOpen}
+              data-testid="storage-tree-trigger"
+              title="Open Library Storage Tree (⌘B / Ctrl+B)"
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${
+                treeOpen
+                  ? 'border-ink-accent bg-ink-accent/15 text-ink-accent'
+                  : 'border-ink-border bg-ink-base/90 text-ink-secondary hover:border-ink-accent/45 hover:text-ink-primary'
+              }`}
+            >
+              <FolderTree className="h-4 w-4 text-ink-accent" />
+              <span className="hidden md:inline">Storage Tree</span>
+              <kbd className="ink-kbd hidden xl:inline-flex">⌘B</kbd>
+            </button>
 
-            {/* Compact Role Indicator */}
             <span
-              className={`hidden lg:inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] font-semibold ${
-                isAdmin
-                  ? 'border-ink-accent/35 bg-ink-accent/10 text-ink-primary'
+              className={`hidden xl:inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10.5px] font-semibold ${
+                isOwner
+                  ? 'border-ink-accent/40 bg-ink-accent/10 text-ink-primary'
                   : 'border-ink-border bg-ink-base/80 text-ink-secondary'
               }`}
-              title={isAdmin ? 'Authenticated Admin (Supabase RLS Read/Write)' : 'Read-Only Guest Session'}
             >
-              {isAdmin ? (
+              {isOwner ? (
                 <>
-                  <ShieldCheck className="h-3.5 w-3.5 text-ink-accent" /> Admin
+                  <ShieldCheck className="h-3.5 w-3.5 text-ink-accent" /> Owner
                 </>
               ) : (
                 <>
-                  <User className="h-3.5 w-3.5" /> Guest
+                  <User className="h-3.5 w-3.5" /> Guest (Read-Only)
                 </>
               )}
             </span>
           </div>
 
-          {/* CENTER: Larger Floating Mode Dock with Tap Pill Glide */}
+          {/* CENTER: Floating Mode Dock with Tap Pill Glide */}
           <nav
             aria-label="Workspace Mode"
-            className="hidden sm:flex items-center ink-noise relative rounded-2xl border border-ink-border bg-ink-base/90 p-1.5 gap-1 shadow-inner"
+            className="hidden sm:flex items-center ink-noise relative rounded-2xl border border-ink-border bg-ink-base/90 p-1 gap-1 shadow-inner"
           >
             {NAV_ITEMS.map(({ mode: itemMode, label, shortcut, icon: Icon }) => {
               const active = mode === itemMode;
@@ -156,7 +175,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={() => onModeChange(itemMode)}
                   aria-current={active ? 'page' : undefined}
                   title={`${label} (⌘K → ${shortcut})`}
-                  className={`group relative flex items-center gap-2 rounded-xl px-4 lg:px-5 py-2 text-xs sm:text-[13px] lg:text-sm font-semibold transition-colors ${
+                  className={`group relative flex items-center gap-2 rounded-xl px-4 py-2 text-xs lg:text-sm font-semibold transition-colors ${
                     active ? 'text-ink-accent-contrast' : 'text-ink-secondary hover:text-ink-primary'
                   }`}
                 >
@@ -178,18 +197,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* RIGHT: Unified Larger Control Capsule + 3-Way Theme Cycle Button */}
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex shrink-0 items-center rounded-2xl border border-ink-border bg-ink-base/90 p-1.5 gap-0.5">
+          {/* RIGHT: Command, Sync, Settings, Sign In/Out, 3-Theme Toggle */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center rounded-2xl border border-ink-border bg-ink-base/90 p-1 gap-0.5">
               <button
                 type="button"
                 onClick={onOpenCommand}
                 aria-label="Open command palette"
                 title="Command Palette (⌘K / Ctrl+K)"
-                className="ink-hover-slide inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-ink-secondary transition hover:bg-ink-elevated hover:text-ink-primary"
+                className="ink-hover-slide inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-ink-secondary transition hover:bg-ink-elevated hover:text-ink-primary"
               >
                 <Search className="h-4 w-4 text-ink-accent" />
-                <span className="hidden xl:inline">Command</span>
                 <kbd className="ink-kbd hidden sm:inline-flex">⌘K</kbd>
               </button>
 
@@ -209,15 +227,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 successLabel="Synced"
                 title={
                   lastSyncedAt
-                    ? `Sync with Supabase (Last synced: ${formatDateTime(lastSyncedAt)}${
-                        isAdmin ? ' · Active auto-sync' : ''
-                      })`
+                    ? `Sync with Supabase (Last synced: ${formatDateTime(lastSyncedAt)})`
                     : 'Sync with Supabase'
                 }
-                className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border border-transparent px-3 text-xs font-semibold text-ink-primary transition hover:bg-ink-elevated disabled:opacity-60"
+                className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border border-transparent px-2.5 text-xs font-semibold text-ink-primary transition hover:bg-ink-elevated disabled:opacity-60"
               />
 
-              {isAdmin && (
+              {isOwner && (
                 <>
                   <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-ink-border" />
                   <MagneticButton
@@ -236,21 +252,30 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <ToggleSquashButton
                 onClick={onSignOut}
-                title="Sign out and switch profile"
-                aria-label="Sign out"
-                className="ink-hover-slide inline-flex h-9 w-9 sm:w-auto items-center justify-center gap-1.5 rounded-xl sm:px-3 text-xs font-semibold text-ink-secondary transition hover:bg-ink-danger/12 hover:text-ink-danger"
+                title={isOwner ? 'Sign out' : 'Owner Sign-In'}
+                aria-label={isOwner ? 'Sign out' : 'Owner Sign-In'}
+                className="ink-hover-slide inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-ink-secondary transition hover:bg-ink-accent/12 hover:text-ink-accent"
               >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden md:inline">Sign Out</span>
+                {isOwner ? (
+                  <>
+                    <LogOut className="h-4 w-4" />
+                    <span className="hidden md:inline">Sign Out</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="h-4 w-4 text-ink-accent" />
+                    <span className="hidden md:inline">Owner Sign-In</span>
+                  </>
+                )}
               </ToggleSquashButton>
             </div>
 
-            {/* Restored 3-Way Theme Cycle Button: Light (Sun) -> Dark (Moon) -> E-Ink (Snowflake) */}
+            {/* 3-Way Theme Cycle Button: Carbon Dark -> Paper Light -> Dark E-Ink */}
             <ThemeCycleButton
               theme={theme}
               onToggle={onToggleTheme}
               showLabel={false}
-              className="h-11 w-11 shrink-0"
+              className="h-10 w-10 sm:h-11 sm:w-11 shrink-0"
             />
           </div>
         </div>
@@ -262,12 +287,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             initial={{ scaleX: 0, opacity: 0.6 }}
             animate={{ scaleX: 1, opacity: 1 }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], repeat: Infinity, repeatType: 'reverse' }}
-            className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-transparent via-ink-accent to-ink-success shadow-[0_0_10px_var(--ink-accent-glow)]"
+            className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-transparent via-ink-accent to-ink-accent-secondary shadow-[0_0_10px_var(--ink-accent-glow)]"
           />
         )}
       </header>
 
-      {/* Larger Floating Dynamic Dock (Mobile Navigation) */}
+      {/* Mobile Floating Bottom Dock */}
       <nav
         aria-label="Mobile Navigation Dock"
         className="sm:hidden fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md"
