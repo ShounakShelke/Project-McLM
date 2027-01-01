@@ -705,26 +705,28 @@ export const App: React.FC = () => {
                 transition={SPRING_FLUID}
               >
                 {mode === 'research' && (
-                  <ResearchView
-                    tracks={data.tracks}
-                    papers={data.papers}
-                    surveys={data.surveys}
-                    theme={theme}
-                    readOnly={!isOwner}
-                    selectedPaperId={selectedPaperId}
-                    onSelectPaper={setSelectedPaperId}
-                    onSaveTrack={handleSaveTrack}
-                    onDeleteTrack={handleDeleteTrack}
-                    onSavePaper={handleSavePaper}
-                    onDeletePaper={handleDeletePaper}
-                    onBulkUpdatePapers={handleBulkUpdatePapers}
-                    onBulkDuplicatePapers={handleImportPapersBatch}
-                    onBulkDeletePapers={handleBulkDeletePapers}
-                    onSaveSurvey={handleSaveSurvey}
-                    onDeleteSurvey={handleDeleteSurvey}
-                    onBulkUpdateSurveys={handleBulkUpdateSurveys}
-                    onBulkDeleteSurveys={handleBulkDeleteSurveys}
-                  />
+                  <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+                    <ResearchView
+                      tracks={data.tracks}
+                      papers={data.papers}
+                      surveys={data.surveys}
+                      theme={theme}
+                      readOnly={!isOwner}
+                      selectedPaperId={selectedPaperId}
+                      onSelectPaper={setSelectedPaperId}
+                      onSaveTrack={handleSaveTrack}
+                      onDeleteTrack={handleDeleteTrack}
+                      onSavePaper={handleSavePaper}
+                      onDeletePaper={handleDeletePaper}
+                      onBulkUpdatePapers={handleBulkUpdatePapers}
+                      onBulkDuplicatePapers={handleImportPapersBatch}
+                      onBulkDeletePapers={handleBulkDeletePapers}
+                      onSaveSurvey={handleSaveSurvey}
+                      onDeleteSurvey={handleDeleteSurvey}
+                      onBulkUpdateSurveys={handleBulkUpdateSurveys}
+                      onBulkDeleteSurveys={handleBulkDeleteSurveys}
+                    />
+                  </div>
                 )}
 
                 {mode === 'library' && !activeDocId && (

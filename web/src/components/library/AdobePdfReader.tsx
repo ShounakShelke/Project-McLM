@@ -455,9 +455,15 @@ export const AdobePdfReader: React.FC<AdobePdfReaderProps> = ({
           </aside>
         )}
 
-        {/* Center Viewport */}
+        {/* Center Viewport — Compact A4 Scrolling + Ctrl/Cmd Wheel & Trackpad Zoom */}
         <div
-          className={`flex-1 overflow-auto bg-ink-void/70 p-4 sm:p-8 ${
+          onWheel={(e) => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              setZoom((z) => Math.min(220, Math.max(50, z + (e.deltaY < 0 ? 5 : -5))));
+            }
+          }}
+          className={`flex-1 max-h-[76vh] overflow-auto bg-ink-void/70 p-4 sm:p-6 ${
             cursorMode === 'pan' ? 'cursor-grab active:cursor-grabbing' : 'cursor-text'
           }`}
         >

@@ -13,6 +13,8 @@ import {
   List,
   ListOrdered,
   Loader2,
+  Minus,
+  Plus,
   Save,
   SeparatorHorizontal,
   Table as TableIcon,
@@ -53,6 +55,7 @@ export const DocxStudio: React.FC<DocxStudioProps> = ({
 }) => {
   const [title, setTitle] = useState(doc.title || 'Untitled Document');
   const [html, setHtml] = useState(() => ensureHtmlContent(doc.contentText));
+  const [zoom, setZoom] = useState(85);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -189,6 +192,38 @@ export const DocxStudio: React.FC<DocxStudioProps> = ({
             </>
           )}
 
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-ink-border bg-ink-elevated px-1 py-0.5" title="A4 Page Zoom (or Ctrl/Cmd + Scroll / Trackpad Pinch)">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(50, z - 10))}
+              aria-label="Zoom out page"
+              className="rounded p-1 text-ink-secondary hover:text-ink-primary"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <select
+              aria-label="Page zoom level"
+              value={[50, 75, 85, 100, 125, 150].includes(zoom) ? String(zoom) : 'custom'}
+              onChange={(e) => {
+                if (e.target.value !== 'custom') setZoom(Number(e.target.value));
+              }}
+              className="bg-transparent font-mono text-[11px] font-semibold text-ink-primary outline-none"
+            >
+              {![50, 75, 85, 100, 125, 150].includes(zoom) && <option value="custom">{zoom}%</option>}
+              {[50, 75, 85, 100, 125, 150].map((z) => (
+                <option key={z} value={z}>{z}%</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(200, z + 10))}
+              aria-label="Zoom in page"
+              className="rounded p-1 text-ink-secondary hover:text-ink-primary"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleExportDocx}
@@ -258,22 +293,48 @@ export const DocxStudio: React.FC<DocxStudioProps> = ({
         </div>
       )}
 
-      {/* Paginated Google Docs-style Canvas */}
-      <div className="flex-1 overflow-y-auto bg-ink-base/50 p-4 sm:p-8">
-        <div
-          ref={editorRef}
-          contentEditable={isOwner}
-          suppressContentEditableWarning
-          aria-label={isOwner ? 'DOCX rich text editor' : 'DOCX read-only viewer'}
-          onInput={(e) => {
-            if (!isOwner) return;
-            setHtml(e.currentTarget.innerHTML);
-          }}
-          dangerouslySetInnerHTML={!isOwner ? { __html: html } : undefined}
-          className={`mclm-docx-sheet mx-auto min-h-[760px] max-w-[816px] rounded-xl border border-black/10 bg-white px-7 py-10 sm:px-14 sm:py-14 text-[#111827] shadow-[0_18px_50px_rgba(0,0,0,0.22)] outline-none ${
-            isOwner ? 'focus:ring-2 focus:ring-ink-accent/40' : 'cursor-default select-text'
-          }`}
-        />
+      {/* Compact Scrollable A4 Sheet Viewport with Zoom & Trackpad Pinch */}
+      <div
+        onWheel={(e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            setZoom((z) => Math.min(200, Math.max(50, z + (e.deltaY < 0 ? 5 : -5))));
+          }
+        }}
+        data-testid="docx-a4-viewport"
+        className="flex-1 max-h-[76vh] overflow-auto bg-ink-base/50 p-4 sm:p-6"
+      >
+        <div className="mx-auto flex justify-center">
+          <div
+            style={{
+              width: `${Math.round(794 * (zoom / 100))}px`,
+              minHeight: `${Math.round(1123 * (zoom / 100))}px`,
+              flexShrink: 0,
+            }}
+            className="relative"
+          >
+            <div
+              ref={editorRef}
+              contentEditable={isOwner}
+              suppressContentEditableWarning
+              aria-label={isOwner ? 'DOCX rich text editor' : 'DOCX read-only viewer'}
+              onInput={(e) => {
+                if (!isOwner) return;
+                setHtml(e.currentTarget.innerHTML);
+              }}
+              dangerouslySetInnerHTML={!isOwner ? { __html: html } : undefined}
+              style={{
+                width: '794px',
+                minHeight: '1123px',
+                transform: `scale(${zoom / 100})`,
+                transformOrigin: 'top left',
+              }}
+              className={`mclm-docx-sheet rounded-lg border border-black/10 bg-white px-12 py-14 text-[#111827] shadow-[0_14px_40px_rgba(0,0,0,0.22)] outline-none ${
+                isOwner ? 'focus:ring-2 focus:ring-ink-accent/40' : 'cursor-default select-text'
+              }`}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

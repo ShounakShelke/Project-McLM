@@ -29,6 +29,7 @@ import { renderMarkdownToHtml } from '../utils/markdownRenderer';
 import {
   ExpandableSearchInput,
   SPRING_SNAPPY,
+  ToggleSquash,
   VelocityTiltCard,
 } from './ui/MotionPrimitives';
 import { AnimatedCounter, KineticText, TapPillGlide } from './ui/ObsidianPrimitives';
@@ -96,6 +97,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
 }) => {
   const [category, setCategory] = useState<'All' | LibraryFolderCategory>('All');
   const [query, setQuery] = useState('');
+  const [foldersVisible, setFoldersVisible] = useState(true);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<LibraryDocument | null>(null);
   const [folderModal, setFolderModal] = useState<{
@@ -389,13 +391,22 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
         ))}
       </nav>
 
-      {/* Folders Grid — Three-Dots Popup Menu Only (Zero Cluttered Text CRUD Buttons) */}
+      {/* Folders Grid — Collapsible via ToggleSquash like Research Tracks */}
       {(visibleFolders.length > 0 || !activeFolderId) && (
         <div className="space-y-3">
-          <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
-            {activeFolder ? 'Subfolders' : 'Folders'} ({visibleFolders.length})
-          </h2>
-          {visibleFolders.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-secondary">
+                {activeFolder ? 'Subfolders' : 'Folders'} ({visibleFolders.length})
+              </h2>
+              <ToggleSquash
+                checked={foldersVisible}
+                onChange={() => setFoldersVisible((v) => !v)}
+                label={foldersVisible ? 'Folders Visible' : 'Folders Hidden'}
+              />
+            </div>
+          </div>
+          {!foldersVisible ? null : visibleFolders.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-ink-border bg-ink-elevated/50 px-5 py-8 text-center text-xs text-ink-secondary">
               No folders match this view.
             </div>
