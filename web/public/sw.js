@@ -1,12 +1,10 @@
-const CACHE_NAME = 'project-mclm-v3-0-ink';
+const CACHE_NAME = 'project-mclm-v3-1-1';
 
 function scopeUrl(path) {
   return new URL(path, self.registration.scope).href;
 }
 
 const APP_SHELL_FILES = [
-  '',
-  'index.html',
   'manifest.webmanifest',
   'favicon.svg',
   'favicon-32x32.png',
@@ -47,7 +45,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
-  // Only handle GET requests
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
@@ -58,26 +55,36 @@ self.addEventListener('fetch', (event) => {
   // Never intercept requests outside this app's scope
   if (!request.url.startsWith(self.registration.scope)) return;
 
-  // Navigation requests: network-first, fallback to cached index.html
-  if (request.mode === 'navigate') {
-    const indexUrl = scopeUrl('index.html');
+  // Navigation, HTML, JS, MJS, and CSS: ALWAYS network-first so stale hashed chunks
+  // never cause "Importing a module script failed." after a GitHub Pages deploy.
+  const isCodeOrNav =
+    request.mode === 'navigate' ||
+    /\.(html|js|mjs|css)(\?.*)?$/i.test(url.pathname);
+
+  if (isCodeOrNav) {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(indexUrl, copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
           return response;
         })
         .catch(() =>
-          caches.match(indexUrl).then((cached) => cached || caches.match(scopeUrl('')))
+          caches.match(request).then((cached) => {
+            if (cached) return cached;
+            if (request.mode === 'navigate') {
+              return caches.match(scopeUrl('index.html'));
+            }
+            return Response.error();
+          })
         )
     );
     return;
   }
 
-  // Static assets: stale-while-revalidate
+  // Static icons/images: cache-first with background refresh
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

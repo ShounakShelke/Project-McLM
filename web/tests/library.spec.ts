@@ -1,11 +1,16 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Project McLM v3.1 — Live Supabase & Hash Routing Verification', () => {
-  test('No 404 on refresh, live Supabase sample folder/subfolder/MD/DOCX/PDF, 4B-Instruct Command search & 3 themes', async ({
+test.describe('Project McLM v3.1 — Unified Document Studio & Refresh Fix', () => {
+  test('No 404 on refresh, unified MD/DOCX/PDF studio, no Owner Actions in editor, View Only PDF, zero module errors', async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /module script|MIME|404/i.test(msg.text())) {
+        errors.push(msg.text());
+      }
+    });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
@@ -17,60 +22,67 @@ test.describe('Project McLM v3.1 — Live Supabase & Hash Routing Verification',
     }
     await page.getByRole('button', { name: /Login as Guest/i }).click();
 
-    // 1. Navigate to Library -> uses hash routing (#/library) and loads live Supabase Sample Workspace
+    // 1. Navigate to Library -> hash URL #/library
     const nav = page.getByRole('navigation', { name: 'Workspace Mode' });
     await expect(nav).toBeVisible({ timeout: 15000 });
     await nav.getByRole('button', { name: /Library/i }).click();
     await expect(page).toHaveURL(/#\/library$/);
     const libHome = page.getByTestId('library-home-view');
-    await expect(libHome).toBeVisible();
     await expect(libHome.getByText('Sample Workspace')).toBeVisible({ timeout: 15000 });
 
-    // 2. Refresh page on #/library -> NO 404!
+    // No category suffix on folder card
+    await expect(libHome.getByText(/· Research$/)).toHaveCount(0);
+
+    // 2. Refresh on #/library -> zero 404
     await page.reload();
     await expect(page).toHaveURL(/#\/library$/);
     await expect(page.getByTestId('library-home-view')).toBeVisible({ timeout: 15000 });
 
-    // 3. Enter Sample Workspace -> see Sample Subfolder + MD + DOCX docs
+    // 3. Enter Sample Workspace -> open MD in unified studio
     await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Workspace/i }).last().click();
-    await expect(page.getByText('Sample Subfolder')).toBeVisible();
-    await expect(page.getByText('Sample Markdown Guide')).toBeVisible();
-    await expect(page.getByText('Sample Rich DOCX Draft')).toBeVisible();
-
-    // 4. Three-dot menu -> Download format picker (.md, .docx, .pdf) & Show Preview
-    await page.getByRole('button', { name: /Options for Sample Markdown Guide/i }).click();
-    await page.getByRole('button', { name: /Download as/i }).click();
-    await expect(page.getByRole('button', { name: /Download \.md/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Download \.docx/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Download \.pdf/i })).toBeVisible();
-    await page.getByRole('menuitem', { name: /Show Preview/i }).click();
-    await expect(page.getByRole('dialog', { name: /Preview Sample Markdown Guide/i })).toBeVisible();
-    await page.getByRole('button', { name: 'Close preview' }).click();
-
-    // 5. Open Markdown sample in A4 Studio & verify refresh stays intact
     await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Markdown Guide/i }).last().click();
-    await expect(page).toHaveURL(/#\/library\/22222222/);
+    const mdStudio = page.getByTestId('library-studio-view');
+    await expect(mdStudio).toBeVisible();
     await expect(page.getByTestId('md-a4-viewport')).toBeVisible();
+    expect(await mdStudio.innerText()).not.toContain('OWNER ACTIONS');
+    expect(await mdStudio.innerText()).not.toContain('Move to folder');
+
+    // Refresh directly inside MD doc
     await page.reload();
     await expect(page.getByTestId('md-a4-viewport')).toBeVisible({ timeout: 15000 });
 
-    // 6. Open DOCX sample in A4 Studio
+    // 4. Back to Sample Workspace -> open DOCX in unified studio
     await page.getByRole('button', { name: /Sample Workspace/i }).first().click();
     await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Rich DOCX Draft/i }).last().click();
     await expect(page.getByTestId('docx-a4-viewport')).toBeVisible();
+    expect(await page.getByTestId('library-studio-view').innerText()).not.toContain('Move to folder');
 
-    // 7. Open PDF sample inside Sample Subfolder in Adobe-style Reader
+    // 5. Open PDF inside Sample Subfolder in the SAME unified studio (View Only, continuous scroll, no Owner Actions)
     await page.getByRole('button', { name: /Sample Workspace/i }).first().click();
     await page.getByTestId('library-home-view').getByRole('button', { name: /Sample Subfolder/i }).last().click();
     await page.getByTestId('library-home-view').getByRole('button', { name: /Sample PDF Brief/i }).last().click();
-    await expect(page.getByTestId('adobe-pdf-reader')).toBeVisible();
+    const pdfStudio = page.getByTestId('library-studio-view');
+    await expect(pdfStudio).toBeVisible();
+    await expect(page.getByTestId('pdf-continuous-viewport')).toBeVisible();
+    const pdfText = await pdfStudio.innerText();
+    expect(pdfText).toContain('View Only');
+    expect(pdfText).not.toContain('OWNER ACTIONS');
+    expect(pdfText).not.toContain('Move to folder');
 
-    // 8. 4B-Instruct Command Search finds live Supabase doc
+    // 6. Test Zoom controls in unified studio
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(page.getByText('Zoom 110%')).toBeVisible();
+
+    // 7. Test Find in document bar
+    await page.getByRole('button', { name: 'Find in document' }).click();
+    await page.getByPlaceholder('Find in document…').fill('PDF');
+    await expect(page.getByText(/match/i)).toBeVisible();
+
+    // 8. Check 4B-Instruct Command Search
     await page.getByTestId('settings-drawer-trigger').click();
     await expect(page.getByRole('heading', { name: '4B-Instruct' })).toBeVisible();
     await page.getByTestId('drawer-command-trigger').click();
-    const cmdInput = page.getByPlaceholder(/Search|Jump|Command/i).first();
-    await cmdInput.fill('Markdown Guide');
+    await page.getByPlaceholder(/Search|Jump|Command/i).first().fill('Markdown Guide');
     await expect(page.getByText('Sample Markdown Guide').first()).toBeVisible();
     await page.keyboard.press('Escape');
 

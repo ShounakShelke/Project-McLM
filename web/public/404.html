@@ -2,20 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Project McLM</title>
+    <title>Project McLM — Redirecting</title>
     <script>
-      // GitHub Pages SPA redirect to hash routing (prevents 404 on refresh)
+      // Official GitHub Pages Project Site SPA redirect (https://docs.github.com/en/pages)
+      // Preserves repository subpath (/Project-McLM/) and maps deep routes to hash routes (#/...)
       (function () {
-        var path = window.location.pathname || '';
-        var lower = path.toLowerCase();
+        var l = window.location;
+        var pathSegments = l.pathname.split('/').filter(Boolean);
+        // Project site: /Project-McLM/<subpath>
         var repoBase = '/Project-McLM';
-        var hash = window.location.hash || '';
-        if (!hash && lower.indexOf('/library') !== -1) {
-          var sub = path.slice(lower.indexOf('/library'));
-          window.location.replace(repoBase + '/#' + sub);
-        } else {
-          window.location.replace(repoBase + '/' + hash);
+        var subPath = '';
+        if (pathSegments.length > 0 && pathSegments[0].toLowerCase() === 'project-mclm') {
+          subPath = '/' + pathSegments.slice(1).join('/');
+        } else if (pathSegments.length > 0) {
+          subPath = '/' + pathSegments.join('/');
         }
+        var cleanSub = subPath === '/' ? '' : subPath;
+        var hash = l.hash || (cleanSub ? '#' + cleanSub : '#/');
+        l.replace(l.protocol + '//' + l.host + repoBase + '/' + hash);
       })();
     </script>
   </head>

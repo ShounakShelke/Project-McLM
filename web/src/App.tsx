@@ -757,8 +757,6 @@ export const App: React.FC = () => {
                     }}
                     onSaveContent={handleSaveDocContent}
                     onSavePdfToLibrary={handleSavePdfToLibrary}
-                    onMoveFolder={handleMoveDocFolder}
-                    onDeleteDocument={handleDeleteDocument}
                   />
                 )}
               </motion.div>

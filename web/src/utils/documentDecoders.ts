@@ -22,7 +22,7 @@ const MAX_DATA_URL_BYTES = 4 * 1024 * 1024;
 function cleanTitleFromFilename(name: string): string {
   return (
     name
-      .replace(/\.(md|markdown|pdf|docx|txt)$/i, '')
+      .replace(/\.(md|markdown|pdf|docx|doc|rtf|txt|html|htm|csv|json|odt)$/i, '')
       .replace(/[_-]+/g, ' ')
       .trim() || 'Untitled Document'
   );
@@ -40,7 +40,16 @@ export function summarizeText(text: string): string {
 export function detectDocType(filename: string): LibraryDocType {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.pdf')) return 'pdf';
-  if (lower.endsWith('.docx')) return 'docx';
+  if (
+    lower.endsWith('.docx') ||
+    lower.endsWith('.doc') ||
+    lower.endsWith('.rtf') ||
+    lower.endsWith('.odt') ||
+    lower.endsWith('.html') ||
+    lower.endsWith('.htm')
+  ) {
+    return 'docx';
+  }
   return 'md';
 }
 
@@ -54,7 +63,71 @@ async function fileToOptionalDataUrl(file: File): Promise<string | undefined> {
   });
 }
 
-async function decodeDocxFile(file: File): Promise<string> {
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function stripRtf(raw: string): string {
+  return raw
+    .replace(/\\par[d]?/g, '\n')
+    .replace(/\\line/g, '\n')
+    .replace(/\\'[0-9a-fA-F]{2}/g, ' ')
+    .replace(/\\[a-z]+-?\d* ?/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function plainTextToHtml(text: string, fallbackTitle: string): string {
+  const cleaned = (text || '').replace(/\r\n/g, '\n').trim();
+  if (!cleaned) {
+    return `<h1>${escapeHtml(fallbackTitle)}</h1><p>Uploaded document ready for editing.</p>`;
+  }
+  return cleaned
+    .split(/\n{2,}/)
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`)
+    .join('\n');
+}
+
+function extractReadableBinaryText(buffer: ArrayBuffer): string {
+  try {
+    const decoder = new TextDecoder('latin1');
+    const raw = decoder.decode(buffer);
+    const runs = raw.match(/[A-Za-z0-9 ,.;:'"()\[\]/\-+%@?!]{12,}/g) || [];
+    return runs
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 12 && /[a-zA-Z]{3,}/.test(s))
+      .slice(0, 400)
+      .join('\n\n');
+  } catch {
+    return '';
+  }
+}
+
+async function decodeDocFile(file: File, title: string): Promise<string> {
+  const lower = file.name.toLowerCase();
+
+  // HTML documents — sanitize script/style tags and keep body markup
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+    const raw = await file.text();
+    const bodyMatch = raw.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    const content = (bodyMatch ? bodyMatch[1] : raw)
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .trim();
+    return content || plainTextToHtml('', title);
+  }
+
+  // RTF documents
+  if (lower.endsWith('.rtf')) {
+    const raw = await file.text();
+    return plainTextToHtml(stripRtf(raw), title);
+  }
+
+  // DOCX (and OOXML) via statically bundled mammoth
   const arrayBuffer = await file.arrayBuffer();
   try {
     const htmlRes = await mammoth.convertToHtml({ arrayBuffer });
@@ -62,52 +135,66 @@ async function decodeDocxFile(file: File): Promise<string> {
       return htmlRes.value.trim();
     }
   } catch {
-    // Fallback to raw text extraction
+    // Continue to raw text extraction
   }
-  const textRes = await mammoth.extractRawText({ arrayBuffer });
-  const text = (textRes.value || '').replace(/\r\n/g, '\n').trim();
-  return text
-    .split(/\n{2,}/)
-    .map((p) => `<p>${p.replace(/\n/g, '<br/>')}</p>`)
-    .join('\n');
+
+  try {
+    const textRes = await mammoth.extractRawText({ arrayBuffer });
+    if (textRes.value && textRes.value.trim()) {
+      return plainTextToHtml(textRes.value, title);
+    }
+  } catch {
+    // Continue to safe text extraction for legacy binary .doc / .odt files
+  }
+
+  const fallback = extractReadableBinaryText(arrayBuffer);
+  return plainTextToHtml(
+    fallback ||
+      'This document was uploaded and saved safely. You can edit its contents here or download the original file.',
+    title
+  );
 }
 
 async function decodePdfFile(file: File): Promise<string> {
-  const arrayBuffer = await file.arrayBuffer();
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) });
-  const pdf = await loadingTask.promise;
-  const pages: string[] = [];
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) });
+    const pdf = await loadingTask.promise;
+    const pages: string[] = [];
 
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    let lastY: number | null = null;
-    const lines: string[] = [];
-    let currentLine = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      let lastY: number | null = null;
+      const lines: string[] = [];
+      let currentLine = '';
 
-    for (const item of content.items) {
-      if (!('str' in item)) continue;
-      const text = item.str;
-      const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
-      if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
-        if (currentLine.trim()) lines.push(currentLine.trim());
-        currentLine = text;
-      } else {
-        currentLine +=
-          (currentLine && !currentLine.endsWith(' ') && !text.startsWith(' ') ? ' ' : '') + text;
+      for (const item of content.items) {
+        if (!('str' in item)) continue;
+        const text = item.str;
+        const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = text;
+        } else {
+          currentLine +=
+            (currentLine && !currentLine.endsWith(' ') && !text.startsWith(' ') ? ' ' : '') + text;
+        }
+        if (y !== null) lastY = y;
       }
-      if (y !== null) lastY = y;
+      if (currentLine.trim()) lines.push(currentLine.trim());
+      if (lines.length > 0) {
+        pages.push(pdf.numPages > 1 ? `## Page ${i}\n\n${lines.join('\n')}` : lines.join('\n'));
+      }
     }
-    if (currentLine.trim()) lines.push(currentLine.trim());
-    if (lines.length > 0) {
-      pages.push(pdf.numPages > 1 ? `## Page ${i}\n\n${lines.join('\n')}` : lines.join('\n'));
-    }
-  }
 
-  return (
-    pages.join('\n\n').trim() ||
-    'No extractable text found in this PDF (it may be scanned or image-only).'
-  );
+    if (pages.length > 0) {
+      return pages.join('\n\n').trim();
+    }
+    return 'No extractable text found in this PDF (it may be scanned or image-only).';
+  } catch {
+    return 'PDF uploaded successfully. Open in the Library viewer to read the original pages.';
+  }
 }
 
 export async function decodeUploadedDocument(file: File): Promise<DecodedFileResult> {
@@ -117,13 +204,24 @@ export async function decodeUploadedDocument(file: File): Promise<DecodedFileRes
   let sourceDataUrl: string | undefined;
 
   if (fileType === 'docx') {
-    contentText = await decodeDocxFile(file);
+    contentText = await decodeDocFile(file, title);
     sourceDataUrl = await fileToOptionalDataUrl(file);
   } else if (fileType === 'pdf') {
     contentText = await decodePdfFile(file);
     sourceDataUrl = await fileToOptionalDataUrl(file);
   } else {
-    contentText = await file.text();
+    const raw = await file.text();
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      const rows = raw.trim().split('\n').slice(0, 200);
+      const header = rows[0]?.split(',') || [];
+      const sep = header.map(() => '---').join(' | ');
+      const body = rows.slice(1).map((r) => `| ${r.split(',').join(' | ')} |`).join('\n');
+      contentText = `# ${title}\n\n| ${header.join(' | ')} |\n| ${sep} |\n${body}`;
+    } else if (file.name.toLowerCase().endsWith('.json')) {
+      contentText = `# ${title}\n\n\`\`\`json\n${raw.trim()}\n\`\`\`\n`;
+    } else {
+      contentText = raw;
+    }
   }
 
   return {

@@ -354,7 +354,7 @@ export const HomeGalleryView: React.FC<HomeGalleryViewProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".md,.markdown,.docx,.pdf,.txt"
+                    accept=".md,.markdown,.docx,.doc,.rtf,.txt,.pdf,.html,.htm,.csv,.json,.odt"
                     className="hidden"
                     onChange={handleFilePicked}
                   />
